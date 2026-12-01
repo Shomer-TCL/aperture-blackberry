@@ -174,10 +174,10 @@
         app:title="@string/bb_about_header">
 
         <Preference
-            app:icon="@drawable/ic_system_update"
-            app:key="check_updates"
-            app:summary="@string/bb_check_updates_summary"
-            app:title="@string/bb_check_updates_title" />
+            app:key="app_version"
+            app:selectable="false"
+            app:iconSpaceReserved="false"
+            app:title="@string/shomer_version_title" />
 
     </PreferenceCategory>
 

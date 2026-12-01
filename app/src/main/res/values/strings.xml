@@ -307,20 +307,22 @@
     <string name="bb_filter_infrared">Infrared</string>
     <string name="bb_filter_protea">Protea</string>
 
-    <!-- Updates -->
-    <string name="bb_about_header">Updates</string>
-    <string name="bb_check_updates_title">Check for updates</string>
-    <string name="bb_check_updates_summary">Check GitHub for new versions</string>
-    <string name="bb_update_available_title">Update available</string>
-    <string name="bb_update_available_message">Version %1$s is available. Do you want to download and install it?</string>
-    <string name="bb_update_download">Download</string>
-    <string name="bb_update_later">Later</string>
-    <string name="bb_update_latest">You are using the latest version (%1$s)</string>
-    <string name="bb_update_checking">Checking for updates…</string>
-    <string name="bb_update_error">Could not check for updates</string>
+    <!-- About -->
+    <string name="bb_about_header">About</string>
 
     <!-- Panorama -->
     <string name="panorama_hint_start">Tap shutter and pan horizontally ▶</string>
     <string name="panorama_hint_sweeping">Pan slowly from side to side… (tap to stop)</string>
     <string name="panorama_saved">Panorama saved successfully</string>
+
+    <!-- Shomer (flip phone) -->
+    <string name="shomer_version_title">Version</string>
+    <string name="shomer_mode_qr">QR</string>
+    <string name="shomer_mode_photo">PHOTO</string>
+    <string name="shomer_mode_video">VIDEO</string>
+    <string name="shomer_qr_no_code">No code in view</string>
+    <string name="shomer_qr_copied">Copied</string>
+    <string name="shomer_qr_no_app">No app can open this</string>
+    <string name="shomer_qr_ok_copy">OK: copy</string>
+    <string name="shomer_qr_ok_action">OK: %1$s</string>
 </resources>

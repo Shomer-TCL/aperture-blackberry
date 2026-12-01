@@ -1144,15 +1144,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // Initialize BlackBerry Camera UI
         setupBbUi()
 
-        // Check for updates
-        lifecycleScope.launch {
-            kotlinx.coroutines.delay(2500)
-            val update = org.lineageos.aperture.utils.UpdateChecker.checkUpdate(BuildConfig.VERSION_NAME)
-            if (update != null && !isFinishing && !isDestroyed) {
-                org.lineageos.aperture.utils.UpdateChecker.showUpdateDialog(this@CameraActivity, update)
-            }
-        }
-
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 permissionsManager.withPermissionGranted(Permission.CAMERA) {
