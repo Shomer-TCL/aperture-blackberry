@@ -13,7 +13,6 @@
     <string name="gallery_button_description">Galeria</string>
     <string name="google_lens_button_description">Obre el Google Lens</string>
     <string name="image_view_description">Vista prèvia de la imatge</string>
-    <string name="pro_button_description">Configuració pro</string>
     <string name="shutter_button_description">Obturador</string>
     <string name="video_recording_state_button_description">Pausa/reprèn la gravació de vídeo</string>
     <string name="timer_off">TEMPORITZADOR DESACTIVAT</string>
@@ -188,7 +187,6 @@
     <!-- BlackBerry UI strings -->
     <string name="bb_mode_photo">Foto</string>
     <string name="bb_mode_video">Vídeo</string>
-    <string name="bb_mode_pro">Pro</string>
     <string name="bb_mode_portrait">Retrat</string>
     <string name="bb_mode_pano">Pano</string>
     <string name="bb_mode_scanner">Escàner</string>

@@ -127,6 +127,8 @@ class QrTextClassifier(private val context: Context) {
         ).let {
             QrResult(context) {
                 text = it.text
+                // Shomer: plain text and links are copied by the OK key
+                copyText = qrText.toString()
 
                 it.actions.forEach { action ->
                     addAction {
@@ -387,6 +389,7 @@ class QrTextClassifier(private val context: Context) {
 
     fun ISBNParsedResult.toQrResult(context: Context) = QrResult(context) {
         text = isbn
+        copyText = isbn
 
         addAction {
             setTitle(R.string.qr_isbn_title)
@@ -403,6 +406,7 @@ class QrTextClassifier(private val context: Context) {
 
     fun ProductParsedResult.toQrResult(context: Context) = QrResult(context) {
         text = productID
+        copyText = productID
 
         addAction {
             setTitle(R.string.qr_product_title)
@@ -424,7 +428,20 @@ class QrTextClassifier(private val context: Context) {
             setTitle(R.string.qr_sms_title)
             setContentDescription(R.string.qr_sms_content_description)
             setIcon(R.drawable.ic_sms)
-            setIntent(Intent(Intent.ACTION_SENDTO, Uri.parse(smsuri)))
+            // Shomer: open the SMS composer with the number(s) and the message filled in
+            setIntent(
+                Intent(
+                    Intent.ACTION_SENDTO,
+                    Uri.parse("smsto:${numbers.joinToString(",")}"),
+                ).apply {
+                    body?.takeIf { it.isNotEmpty() }?.let {
+                        putExtra("sms_body", it)
+                    }
+                    subject?.takeIf { it.isNotEmpty() }?.let {
+                        putExtra("subject", it)
+                    }
+                }
+            )
         }
     }
 
@@ -435,12 +452,14 @@ class QrTextClassifier(private val context: Context) {
             setTitle(R.string.qr_tel_title)
             setContentDescription(R.string.qr_tel_content_description)
             setIcon(R.drawable.ic_phone)
-            setIntent(Intent(Intent.ACTION_SENDTO, Uri.parse(telURI)))
+            // Shomer: open the dialer with the number filled in (no CALL_PHONE permission)
+            setIntent(Intent(Intent.ACTION_DIAL, Uri.parse(telURI)))
         }
     }
 
     fun VINParsedResult.toQrResult(context: Context) = QrResult(context) {
         text = vin
+        copyText = vin
 
         addAction {
             setTitle(R.string.qr_vin_title)

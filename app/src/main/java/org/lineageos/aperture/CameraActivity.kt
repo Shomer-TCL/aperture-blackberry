@@ -9,6 +9,8 @@ import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import org.lineageos.aperture.ext.sendWithBalAllowed
@@ -164,6 +166,7 @@ import org.lineageos.aperture.utils.ExifUtils
 import org.lineageos.aperture.utils.GoogleLensUtils
 import org.lineageos.aperture.utils.PermissionsManager
 import org.lineageos.aperture.utils.ShortcutsUtils
+import org.lineageos.aperture.utils.TimeUtils
 import org.lineageos.aperture.viewmodels.CameraViewModel
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -198,7 +201,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
-    private val proButton by lazy { findViewById<ImageButton>(R.id.proButton) }
     private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
     private val secondaryBottomBarLayout by lazy { findViewById<ConstraintLayout>(R.id.secondaryBottomBarLayout) }
     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
@@ -223,31 +225,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val btnBbSettings by lazy { findViewById<ImageButton>(R.id.btnBbSettings) }
     private val llBbSubmenu by lazy { findViewById<LinearLayout>(R.id.llBbSubmenu) }
 
-    private val bbModeButton by lazy { findViewById<ImageButton>(R.id.bbModeButton) }
-    private val bbModeGridContainer by lazy { findViewById<LinearLayout>(R.id.bbModeGridLayout) }
-    private val modeItemPhoto by lazy { findViewById<LinearLayout>(R.id.modeItemPhoto) }
-    private val modeItemVideo by lazy { findViewById<LinearLayout>(R.id.modeItemVideo) }
-    private val modeItemPro by lazy { findViewById<LinearLayout>(R.id.modeItemPro) }
-    private val ivModeIconPhoto by lazy { findViewById<ImageView>(R.id.ivModeIconPhoto) }
-    private val ivModeIconVideo by lazy { findViewById<ImageView>(R.id.ivModeIconVideo) }
-    private val ivModeIconPro by lazy { findViewById<ImageView>(R.id.ivModeIconPro) }
-
     private val bbFilterButton by lazy { findViewById<ImageButton>(R.id.bbFilterButton) }
     private val bbFilterRibbonContainer by lazy { findViewById<HorizontalScrollView>(R.id.bbFilterRibbonLayout) }
     private val bbFilterItemList by lazy { findViewById<LinearLayout>(R.id.bbFilterItemList) }
     private val bbBottomDeck by lazy { findViewById<ConstraintLayout>(R.id.bbBottomDeckLayout) }
-
-    private val bbProControlsContainer by lazy { findViewById<LinearLayout>(R.id.bbProControlsLayout) }
-    private val bbEvDial by lazy { findViewById<LinearLayout>(R.id.bbEvDial) }
-    private val tvEvIndicator by lazy { findViewById<TextView>(R.id.tvEvIndicator) }
-    private val btnProEv by lazy { findViewById<Button>(R.id.btnProEv) }
-    private val btnProIso by lazy { findViewById<Button>(R.id.btnProIso) }
-    private val btnProShutter by lazy { findViewById<Button>(R.id.btnProShutter) }
-    private val btnProWb by lazy { findViewById<Button>(R.id.btnProWb) }
-    private val btnProMf by lazy { findViewById<Button>(R.id.btnProMf) }
-    private val btnProAuto by lazy { findViewById<Button>(R.id.btnProAuto) }
-    private val bbProSubmenuScroll by lazy { findViewById<HorizontalScrollView>(R.id.bbProSubmenuScroll) }
-    private val bbProSubmenuList by lazy { findViewById<LinearLayout>(R.id.bbProSubmenuList) }
 
     private var isSquareMode: Boolean = false
     private var isHdrEnabled: Boolean = false
@@ -437,10 +418,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private var currentIso: Int? = null
-    private var currentExposureNanos: Long? = null
-    private var currentAwbMode: Int? = null
-    private var currentFocusDistance: Float? = null
 
     enum class BbFilter(
         val titleRes: Int,
@@ -597,8 +574,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return
         }
 
-        // Don't show QR chip if mode grid is currently open or mode is video
-        if (bbModeGridContainer.isVisible || viewModel.cameraMode.value == CameraMode.VIDEO) {
+        // Don't show QR chip in video mode
+        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
             chipView.isVisible = false
             return
         }
@@ -635,6 +612,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             } else {
                 tvQrChipSubtitle.isVisible = false
             }
+        }
+
+        if (viewModel.cameraMode.value == CameraMode.QR) {
+            tvQrChipTitle.text = rawText.ifEmpty { firstAction?.title.orEmpty() }
+            tvQrChipSubtitle.text = when {
+                qrResult.copyText != null || firstAction?.pendingIntent == null ->
+                    getString(R.string.shomer_qr_ok_copy)
+
+                else -> getString(R.string.shomer_qr_ok_action, firstAction.title.orEmpty())
+            }
+            tvQrChipSubtitle.isVisible = true
         }
 
         val iconDrawable = firstAction?.icon?.loadDrawable(this)
@@ -740,10 +728,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     ) {
                         if (e2.x > it.x) {
                             // Left to right
-                            viewModel.previousCameraMode()
+                            stepCameraMode(-1)
                         } else {
                             // Right to left
-                            viewModel.nextCameraMode()
+                            stepCameraMode(1)
                         }
                     }
                     true
@@ -980,9 +968,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         settingsButton.setOnClickListener { openSettings() }
 
         // Set secondary bottom bar button callbacks
-        proButton.setOnClickListener {
-            secondaryTopBarLayout.slide()
-        }
         googleLensButton.setOnClickListener {
             dismissKeyguardAndRun {
                 GoogleLensUtils.launchGoogleLens(this)
@@ -1318,20 +1303,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 micButton.isVisible = cameraMode == CameraMode.VIDEO
 
                 // Update secondary bottom bar buttons
-                proButton.isVisible = cameraMode != CameraMode.QR
                 googleLensButton.isVisible = cameraMode == CameraMode.QR && isGoogleLensAvailable
 
-                // Update primary bar buttons (keep shutter visible in all modes including QR scanner)
-                shutterButton.isInvisible = false
+                // Shomer: no shutter in QR mode, OK acts on the code instead
+                shutterButton.isInvisible = cameraMode == CameraMode.QR
+                updateShomerModeLabels(cameraMode)
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setCurrentCameraMode(cameraMode)
 
                 // Update BlackBerry UI
-                updateModeGridHighlight()
-                btnBbAspectRatio.isVisible = true
                 btnBbHdr.isVisible = cameraMode == CameraMode.PHOTO
-                updateLiveQrChip(null)
+                updateLiveQrChip(viewModel.liveQrResult.value)
             }
         }
 
@@ -1467,7 +1450,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.inSingleCaptureMode.collectLatest { inSingleCaptureMode ->
                 // Update primary bar buttons
-                galleryButtonCardView.isInvisible = inSingleCaptureMode
+                // Shomer: gallery thumbnail stays hidden (touch only)
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setInSingleCaptureMode(inSingleCaptureMode)
@@ -1489,7 +1472,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 galleryButtonCardView.isEnabled = cameraState == CameraState.IDLE
                 // Shutter button must stay enabled
                 flipCameraButton.isEnabled = cameraState == CameraState.IDLE
-                videoRecordingStateButton.isVisible = cameraState.isRecordingVideo
+                // Shomer: pause/resume button stays hidden (touch only)
+                shomerRecordingTime.isVisible = cameraState.isRecordingVideo
+                shomerModeLeft.isInvisible = cameraState != CameraState.IDLE
+                shomerModeRight.isInvisible = cameraState != CameraState.IDLE
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setCameraState(cameraState)
@@ -1534,7 +1520,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
 
                 // Rotate secondary bottom bar buttons
-                proButton.smoothRotate(compensationValue)
                 lensSelectorLayout.setScreenRotation(screenRotation)
                 flashButton.smoothRotate(compensationValue)
 
@@ -1977,6 +1962,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.videoRecordingDuration.collectLatest { videoRecordingDuration ->
                 cameraModeSelectorLayout.setVideoRecordingDuration(videoRecordingDuration)
+                shomerRecordingTime.text =
+                    "\u25CF ${TimeUtils.convertNanosToString(videoRecordingDuration)}"
             }
         }
 
@@ -2026,19 +2013,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.liveQrResult.collectLatest { qrResult ->
-                if (viewModel.cameraMode.value == CameraMode.QR) {
-                    if (qrResult != null) {
-                        qrBottomSheetDialog.setQrResult(qrResult)
-                    }
-                } else {
-                    updateLiveQrChip(qrResult)
-                }
+                // Shomer: no pop-up sheet in QR mode (it would take the keys);
+                // the chip shows the code and OK acts on it
+                updateLiveQrChip(qrResult)
             }
         }
 
         launch {
             viewModel.canFlipCamera.collectLatest { canFlipCamera ->
-                flipCameraButton.isInvisible = !canFlipCamera
+                // Shomer: flip button stays hidden (touch only)
             }
         }
 
@@ -2050,12 +2033,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun updateOverlaysVisibility() {
-        val isAnyPopupOpen = bbModeGridContainer.isVisible ||
-                bbFilterRibbonContainer.isVisible ||
-                bbProControlsContainer.isVisible ||
+        val isAnyPopupOpen = bbFilterRibbonContainer.isVisible ||
                 llBbSubmenu.isVisible
         val isCountdown = viewModel.cameraState.value == CameraState.COUNTDOWN
-        lensSelectorLayout.isVisible = !isAnyPopupOpen && !isCountdown
+        // Shomer: lens/zoom pills stay hidden (touch only); D-pad up/down zooms
         if (isAnyPopupOpen || isCountdown) {
             liveQrChipContainer?.isVisible = false
         }
@@ -2063,80 +2044,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun setupBbUi() {
         setupTopBarSubmenus()
-        setupProControls()
-
-        // Bottom deck mode button & grid
-        bbModeButton.setOnClickListener {
-            val show = !bbModeGridContainer.isVisible
-            bbModeGridContainer.isVisible = show
-            if (show) {
-                bbFilterRibbonContainer.isVisible = false
-                bbProControlsContainer.isVisible = false
-                llBbSubmenu.isVisible = false
-            }
-            updateModeGridHighlight()
-            updateOverlaysVisibility()
-        }
-
-        modeItemPhoto.setOnClickListener {
-            bbProControlsContainer.isVisible = false
-            viewModel.setCameraMode(CameraMode.PHOTO)
-            bbModeGridContainer.isVisible = false
-            updateModeGridHighlight()
-            updateManualControls()
-            updateOverlaysVisibility()
-        }
-
-        modeItemVideo.setOnClickListener {
-            bbProControlsContainer.isVisible = false
-            viewModel.setCameraMode(CameraMode.VIDEO)
-            bbModeGridContainer.isVisible = false
-            updateModeGridHighlight()
-            updateOverlaysVisibility()
-        }
-
-        modeItemPro.setOnClickListener {
-            val show = !bbProControlsContainer.isVisible
-            bbProControlsContainer.isVisible = show
-            bbEvDial.isVisible = show
-            bbProSubmenuScroll.isVisible = false
-            if (show && viewModel.cameraMode.value != CameraMode.PHOTO) {
-                viewModel.setCameraMode(CameraMode.PHOTO)
-            }
-            bbModeGridContainer.isVisible = false
-            updateModeGridHighlight()
-            updateOverlaysVisibility()
-        }
-
-        // Live filter ribbon
-        bbFilterButton.setOnClickListener {
-            val show = !bbFilterRibbonContainer.isVisible
-            bbFilterRibbonContainer.isVisible = show
-            if (show) {
-                bbModeGridContainer.isVisible = false
-                bbProControlsContainer.isVisible = false
-                llBbSubmenu.isVisible = false
-                setupFilterRibbon()
-            }
-            updateOverlaysVisibility()
-        }
-    }
-
-    private fun updateModeGridHighlight() {
-        val currentMode = viewModel.cameraMode.value
-        val isPro = bbProControlsContainer.isVisible
-
-        ivModeIconPhoto.setBackgroundResource(if (!isPro && currentMode == CameraMode.PHOTO) R.drawable.bb_mode_icon_bg_selected else R.drawable.bb_mode_icon_bg)
-        ivModeIconVideo.setBackgroundResource(if (currentMode == CameraMode.VIDEO) R.drawable.bb_mode_icon_bg_selected else R.drawable.bb_mode_icon_bg)
-        ivModeIconPro.setBackgroundResource(if (isPro) R.drawable.bb_mode_icon_bg_selected else R.drawable.bb_mode_icon_bg)
-
-        bbModeButton.setImageResource(
-            when {
-                isPro -> R.drawable.ic_mode_pro
-                currentMode == CameraMode.VIDEO -> R.drawable.ic_mode_video
-                else -> R.drawable.ic_mode_photo
-            }
-        )
     }
 
     private fun setupTopBarSubmenus() {
@@ -2715,171 +2622,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         llBbSubmenu.addView(levelerRow)
     }
 
-    private fun setupProControls() {
-        btnProEv.setOnClickListener {
-            bbEvDial.isVisible = !bbEvDial.isVisible
-            bbProSubmenuScroll.isVisible = false
-        }
-
-        btnProIso.setOnClickListener {
-            showProSubmenu("ISO", listOf("AUTO", "100", "200", "400", "800", "1600", "3200")) { value ->
-                currentIso = if (value == "AUTO") null else value.toIntOrNull()
-                btnProIso.text = if (currentIso == null) "ISO" else "ISO $currentIso"
-                updateManualControls()
-            }
-        }
-
-        btnProShutter.setOnClickListener {
-            val shutterOptions = listOf(
-                "AUTO" to null,
-                "1/1000s" to 1_000_000L,
-                "1/500s" to 2_000_000L,
-                "1/250s" to 4_000_000L,
-                "1/125s" to 8_000_000L,
-                "1/60s" to 16_666_666L,
-                "1/30s" to 33_333_333L,
-                "1/15s" to 66_666_666L,
-                "1/8s" to 125_000_000L,
-                "1/4s" to 250_000_000L,
-                "1/2s" to 500_000_000L
-            )
-            showProSubmenu("SEC", shutterOptions.map { it.first }) { label ->
-                currentExposureNanos = shutterOptions.firstOrNull { it.first == label }?.second
-                btnProShutter.text = if (currentExposureNanos == null) "SEC" else label
-                updateManualControls()
-            }
-        }
-
-        btnProWb.setOnClickListener {
-            val wbOptions = listOf(
-                "AUTO" to null,
-                "Incandescent" to CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT,
-                "Fluorescent" to CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT,
-                "Daylight" to CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT,
-                "Cloudy" to CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
-            )
-            showProSubmenu("WB", wbOptions.map { it.first }) { label ->
-                currentAwbMode = wbOptions.firstOrNull { it.first == label }?.second
-                btnProWb.text = if (currentAwbMode == null) "WB" else label.take(4)
-                updateManualControls()
-            }
-        }
-
-        btnProMf.setOnClickListener {
-            val focusOptions = listOf(
-                "AUTO" to null,
-                "Macro" to 10.0f,
-                "Infinit" to 0.0f
-            )
-            showProSubmenu("MF", focusOptions.map { it.first }) { label ->
-                currentFocusDistance = focusOptions.firstOrNull { it.first == label }?.second
-                btnProMf.text = if (currentFocusDistance == null) "MF" else label
-                updateManualControls()
-            }
-        }
-
-        btnProAuto.setOnClickListener {
-            currentIso = null
-            currentExposureNanos = null
-            currentAwbMode = null
-            currentFocusDistance = null
-            btnProIso.text = "ISO"
-            btnProShutter.text = "SEC"
-            btnProWb.text = "WB"
-            btnProMf.text = "MF"
-            val zeroTick = findViewById<View>(R.id.evTick_0)
-            if (zeroTick != null) {
-                setEv(0f, zeroTick)
-            }
-            updateManualControls()
-            bbProSubmenuScroll.isVisible = false
-            Toast.makeText(this, "Pro: Tot en mode Automàtic", Toast.LENGTH_SHORT).show()
-        }
-
-        // Ticks for EV dial
-        val evTicks = listOf(
-            findViewById<View>(R.id.evTick_m15) to -1.5f,
-            findViewById<View>(R.id.evTick_m10) to -1.0f,
-            findViewById<View>(R.id.evTick_m05) to -0.5f,
-            findViewById<View>(R.id.evTick_0) to 0.0f,
-            findViewById<View>(R.id.evTick_p05) to 0.5f,
-            findViewById<View>(R.id.evTick_p10) to 1.0f,
-            findViewById<View>(R.id.evTick_p15) to 1.5f
-        )
-        for ((tickView, evValue) in evTicks) {
-            tickView?.setOnClickListener {
-                setEv(evValue, tickView)
-            }
-        }
-    }
-
-    private fun setEv(ev: Float, targetView: View) {
-        val state = viewModel.cameraController.cameraInfo?.exposureState
-        if (state != null && state.isExposureCompensationSupported) {
-            val step = state.exposureCompensationStep.toFloat()
-            val index = if (step > 0) Math.round(ev / step) else 0
-            val clamped = index.coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper)
-            viewModel.cameraController.cameraControl?.setExposureCompensationIndex(clamped)
-        }
-        targetView.post {
-            val centerX = targetView.x + targetView.width / 2f
-            tvEvIndicator.x = centerX - tvEvIndicator.width / 2f
-        }
-    }
-
-    private fun showProSubmenu(tag: String, items: List<String>, onSelect: (String) -> Unit) {
-        if (bbProSubmenuScroll.isVisible && bbProSubmenuScroll.tag == tag) {
-            bbProSubmenuScroll.isVisible = false
-            return
-        }
-        bbProSubmenuScroll.tag = tag
-        bbProSubmenuList.removeAllViews()
-        bbProSubmenuScroll.isVisible = true
-
-        for (item in items) {
-            val tv = TextView(this).apply {
-                text = item
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(18.px, 10.px, 18.px, 10.px)
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#33FFFFFF"))
-                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(6.px, 0, 6.px, 0)
-                }
-                layoutParams = lp
-                setOnClickListener {
-                    onSelect(item)
-                    bbProSubmenuScroll.isVisible = false
-                }
-            }
-            bbProSubmenuList.addView(tv)
-        }
-    }
-
     @androidx.camera.camera2.interop.ExperimentalCamera2Interop
     private fun updateManualControls() {
         val camera2Control = viewModel.cameraController.camera2CameraControl ?: return
         val builder = CaptureRequestOptions.Builder()
-        if (currentIso != null || currentExposureNanos != null) {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-            currentIso?.let { builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, it) }
-            currentExposureNanos?.let { builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, it) }
-        }
-        if (currentFocusDistance != null) {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
-            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocusDistance)
-        }
         // Do not pin AF_MODE here when focus is automatic: Camera2 interop options override
         // CameraX, so forcing CONTINUOUS_PICTURE turned every tap-to-focus trigger into a
         // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
         // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
-        if (currentAwbMode != null) {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, currentAwbMode)
-        } else {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-        }
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
         if (isHdrEnabled) {
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
@@ -3714,9 +3465,105 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         return super.onTrackballEvent(event)
     }
 
+    /**
+     * Shomer: on the camera screen the D-pad and OK keys must reach [onKeyDown]/[onKeyUp]
+     * instead of moving a focus highlight between on-screen views.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!capturePreviewLayout.isVisible && event.keyCode in SHOMER_CAMERA_KEYS) {
+            return when (event.action) {
+                KeyEvent.ACTION_DOWN -> onKeyDown(event.keyCode, event)
+                KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, event)
+                else -> true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Shomer: step through QR | Photo | Video. Stops at both ends (no wrap).
+     */
+    private fun stepCameraMode(direction: Int) {
+        if (viewModel.inSingleCaptureMode.value) return
+        if (viewModel.cameraState.value != CameraState.IDLE) return
+        val index = SHOMER_MODE_ORDER.indexOf(viewModel.cameraMode.value)
+        if (index < 0) return
+        val target = SHOMER_MODE_ORDER.getOrNull(index + direction) ?: return
+        viewModel.setCameraMode(target)
+    }
+
+    private val shomerModeLeft by lazy { findViewById<TextView>(R.id.shomerModeLeft) }
+    private val shomerModeRight by lazy { findViewById<TextView>(R.id.shomerModeRight) }
+    private val shomerModeCurrent by lazy { findViewById<TextView>(R.id.shomerModeCurrent) }
+    private val shomerRecordingTime by lazy { findViewById<TextView>(R.id.shomerRecordingTime) }
+
+    private fun shomerModeName(cameraMode: CameraMode) = getString(
+        when (cameraMode) {
+            CameraMode.QR -> R.string.shomer_mode_qr
+            CameraMode.PHOTO -> R.string.shomer_mode_photo
+            CameraMode.VIDEO -> R.string.shomer_mode_video
+        }
+    )
+
+    /**
+     * Shomer: show which mode D-pad left/right goes to, and the current mode in QR mode.
+     */
+    private fun updateShomerModeLabels(cameraMode: CameraMode) {
+        val index = SHOMER_MODE_ORDER.indexOf(cameraMode)
+        val canSwitch = !viewModel.inSingleCaptureMode.value
+        val left = SHOMER_MODE_ORDER.getOrNull(index - 1)?.takeIf { canSwitch && index >= 0 }
+        val right = SHOMER_MODE_ORDER.getOrNull(index + 1)?.takeIf { canSwitch && index >= 0 }
+        shomerModeLeft.text = left?.let { "\u2039 ${shomerModeName(it)}" }.orEmpty()
+        shomerModeRight.text = right?.let { "${shomerModeName(it)} \u203A" }.orEmpty()
+        shomerModeCurrent.text = shomerModeName(cameraMode)
+        shomerModeCurrent.isVisible = cameraMode == CameraMode.QR
+    }
+
+    /**
+     * Shomer: OK in QR mode acts on the code in view.
+     */
+    private fun handleQrOk() {
+        val qrResult = currentLiveQrResult ?: viewModel.liveQrResult.value
+        if (qrResult == null) {
+            Toast.makeText(this, R.string.shomer_qr_no_code, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val firstAction = qrResult.actions.firstOrNull { it.pendingIntent != null }
+        val copyText = qrResult.copyText
+            ?: qrResult.text.takeIf { firstAction == null }
+
+        if (copyText != null) {
+            val clipboardManager = getSystemService(ClipboardManager::class.java)
+            clipboardManager?.setPrimaryClip(ClipData.newPlainText("QR", copyText))
+            Toast.makeText(this, R.string.shomer_qr_copied, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (firstAction?.pendingIntent == null) {
+            Toast.makeText(this, R.string.shomer_qr_no_code, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            firstAction.pendingIntent.sendWithBalAllowed()
+        } catch (_: PendingIntent.CanceledException) {
+            Toast.makeText(this, R.string.shomer_qr_no_app, Toast.LENGTH_SHORT).show()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.shomer_qr_no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun handleHardwareKeyDown(
         keyCode: Int, event: KeyEvent?
     ): Boolean? {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (event?.repeatCount == 0) {
+                stepCameraMode(if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+            }
+            return true
+        }
+
         if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
             if (viewModel.cameraMode.value == CameraMode.VIDEO
                 && viewModel.isShutterButtonEnabled.value
@@ -3812,7 +3659,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private fun handleHardwareKeyUp(
         keyCode: Int, event: KeyEvent?
     ): Boolean? {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return true
+        }
+
         if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+            if (viewModel.cameraMode.value == CameraMode.QR) {
+                if (event?.isCanceled != true) {
+                    handleQrOk()
+                }
+                return true
+            }
             if (viewModel.isShutterButtonEnabled.value) {
                 shutterButton.performClick()
             }
@@ -3887,5 +3744,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         private const val SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS = 256
 
         private val EXPOSURE_LEVEL_FORMATTER = DecimalFormat("+#;-#")
+
+        // Shomer: D-pad LEFT/RIGHT order of the modes
+        private val SHOMER_MODE_ORDER = listOf(CameraMode.QR, CameraMode.PHOTO, CameraMode.VIDEO)
+
+        private val SHOMER_CAMERA_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+        )
     }
 }

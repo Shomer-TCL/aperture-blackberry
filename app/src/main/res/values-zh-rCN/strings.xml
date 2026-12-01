@@ -13,7 +13,6 @@
     <string name="gallery_button_description">相册</string>
     <string name="google_lens_button_description">打开 Google Lens</string>
     <string name="image_view_description">图像预览</string>
-    <string name="pro_button_description">专业设置</string>
     <string name="shutter_button_description">快门</string>
     <string name="video_recording_state_button_description">暂停/继续视频录制</string>
     <string name="timer_off">计时器已关闭</string>

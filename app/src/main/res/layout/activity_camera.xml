@@ -81,6 +81,23 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
+    <!-- Shomer: video recording time (the old mode selector that showed it is hidden) -->
+    <TextView
+        android:id="@+id/shomerRecordingTime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="#99000000"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:textColor="#FFFF5252"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="@+id/viewFinder"
+        app:layout_constraintStart_toStartOf="@+id/viewFinder"
+        app:layout_constraintTop_toTopOf="@+id/viewFinder" />
+
     <org.lineageos.aperture.ui.views.CountDownView
         android:id="@+id/countDownView"
         android:layout_width="0dp"
@@ -234,17 +251,6 @@
             app:layout_constraintStart_toStartOf="parent" />
 
         <ImageButton
-            android:id="@+id/proButton"
-            style="@style/Theme.Aperture.Camera.SecondaryBottomBarButton"
-            android:layout_marginStart="40dp"
-            android:contentDescription="@string/pro_button_description"
-            android:scaleType="fitXY"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:srcCompat="@drawable/ic_pro_button" />
-
-        <ImageButton
             android:id="@+id/googleLensButton"
             style="@style/Theme.Aperture.Camera.SecondaryBottomBarButton"
             android:layout_marginStart="40dp"
@@ -272,30 +278,10 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- BlackBerry Mode Grid Popup -->
-    <include
-        android:id="@+id/bbModeGridLayout"
-        layout="@layout/bb_mode_grid"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        app:layout_constraintBottom_toTopOf="@+id/bbBottomDeckLayout"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
     <!-- BlackBerry Live Filter Ribbon -->
     <include
         android:id="@+id/bbFilterRibbonLayout"
         layout="@layout/bb_filter_ribbon"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        app:layout_constraintBottom_toTopOf="@+id/bbBottomDeckLayout"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <!-- BlackBerry Pro Mode Controls (EV Dial & Manual Sliders) -->
-    <include
-        android:id="@+id/bbProControlsLayout"
-        layout="@layout/bb_pro_controls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         app:layout_constraintBottom_toTopOf="@+id/bbBottomDeckLayout"
@@ -320,6 +306,7 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
         android:orientation="horizontal"
+        android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@+id/bbBottomDeckLayout"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />

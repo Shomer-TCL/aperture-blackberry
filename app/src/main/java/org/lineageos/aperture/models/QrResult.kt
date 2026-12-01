@@ -19,6 +19,11 @@ import androidx.core.app.PendingIntentCompat
 data class QrResult(
     val text: String?,
     val actions: List<Action>,
+    /**
+     * Shomer: when set, the OK key in QR mode copies this text to the clipboard
+     * instead of running the first action.
+     */
+    val copyText: String? = null,
 ) {
     data class Action(
         val title: String?,
@@ -88,6 +93,7 @@ data class QrResult(
 
     class Builder(private val context: Context) {
         var text: String? = null
+        var copyText: String? = null
         val actions = mutableListOf<Action>()
 
         fun setText(@StringRes stringResId: Int) {
@@ -101,6 +107,7 @@ data class QrResult(
         fun build() = QrResult(
             text = text,
             actions = actions.toList(),
+            copyText = copyText,
         )
     }
 

@@ -13,7 +13,6 @@
     <string name="gallery_button_description">გალერეა</string>
     <string name="google_lens_button_description">გაიხსნას Google Lens</string>
     <string name="image_view_description">სურათის შეთვალიერება</string>
-    <string name="pro_button_description">გამოცდილთათვის</string>
     <string name="shutter_button_description">ფოტოჩამკეტი</string>
     <string name="video_recording_state_button_description">ვიდეოს ჩაწერის შეჩერება/განგრძობა</string>
     <string name="timer_off">ᲣᲙᲣᲗᲕᲚᲐ ᲒᲐᲛᲝᲠᲗ.</string>

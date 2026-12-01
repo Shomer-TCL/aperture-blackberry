@@ -171,12 +171,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     /**
      * The initial camera mode.
      */
-    var initialCameraMode = preferencesRepository.lastCameraMode.value
+    var initialCameraMode = CameraMode.PHOTO // Shomer: always open in Photo
 
     /**
      * The initial camera facing.
      */
-    var initialCameraFacing = preferencesRepository.lastCameraFacing.value
+    var initialCameraFacing = CameraFacing.BACK // Shomer: no flip button, always open on the back camera
 
     /**
      * Whether the current session is in single capture mode.
@@ -228,7 +228,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(),
-            initialValue = preferencesRepository.lastCameraMode.value,
+            initialValue = CameraMode.PHOTO,
         )
 
     /**

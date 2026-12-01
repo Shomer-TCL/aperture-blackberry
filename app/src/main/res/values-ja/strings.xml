@@ -13,7 +13,6 @@
     <string name="gallery_button_description">ギャラリー</string>
     <string name="google_lens_button_description">Google レンズを開く</string>
     <string name="image_view_description">画像プレビュー</string>
-    <string name="pro_button_description">プロ設定</string>
     <string name="shutter_button_description">シャッター</string>
     <string name="video_recording_state_button_description">録画を一時停止/再開</string>
     <string name="timer_off">タイマー OFF</string>

@@ -14,17 +14,19 @@
     android:clipToPadding="false"
     android:paddingHorizontal="10dp">
 
-    <!-- 1. Gallery thumbnail (Left) -->
+    <!-- Shomer: key-only phone. Gallery, flip, filter stay in the layout (code uses
+         their ids) but are hidden; mode labels show what D-pad left/right does. -->
+
+    <!-- Gallery thumbnail (hidden) -->
     <androidx.cardview.widget.CardView
         android:id="@+id/galleryButtonCardView"
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:backgroundTint="#333333"
+        android:visibility="gone"
         app:cardCornerRadius="20dp"
         app:cardElevation="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/flipCameraButton"
-        app:layout_constraintHorizontal_chainStyle="spread"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -53,7 +55,7 @@
 
     </androidx.cardview.widget.CardView>
 
-    <!-- 2. Flip Camera (Second from left) -->
+    <!-- Flip camera (hidden) -->
     <ImageButton
         android:id="@+id/flipCameraButton"
         android:layout_width="40dp"
@@ -63,12 +65,69 @@
         android:padding="8dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_camera_rear_bb_white_24dp"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/bbShutterContainer"
-        app:layout_constraintStart_toEndOf="@+id/galleryButtonCardView"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- 3. Primary Shutter Button (Center) -->
+    <!-- Live filters (hidden) -->
+    <ImageButton
+        android:id="@+id/bbFilterButton"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Live Filters"
+        android:padding="8dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_filter_off_color_24dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Mode on the left of the current one (D-pad LEFT) -->
+    <TextView
+        android:id="@+id/shomerModeLeft"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="start|center_vertical"
+        android:textColor="#B3FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/bbShutterContainer"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Current mode name, shown in QR mode where there is no shutter -->
+    <TextView
+        android:id="@+id/shomerModeCurrent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Mode on the right of the current one (D-pad RIGHT) -->
+    <TextView
+        android:id="@+id/shomerModeRight"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="end|center_vertical"
+        android:textColor="#B3FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@+id/bbShutterContainer"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Shutter (centre): fired by the OK key -->
     <FrameLayout
         android:id="@+id/bbShutterContainer"
         android:layout_width="64dp"
@@ -76,10 +135,9 @@
         android:clipChildren="false"
         android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/bbModeButton"
-        app:layout_constraintStart_toEndOf="@+id/flipCameraButton"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
-
         <!-- Outer Border for Timer / Animation -->
         <View
             android:id="@+id/bbShutterBorder"
@@ -113,35 +171,5 @@
             android:visibility="gone" />
 
     </FrameLayout>
-
-    <!-- 4. Mode menu button (Fourth from left) -->
-    <ImageButton
-        android:id="@+id/bbModeButton"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="@drawable/bb_mode_icon_bg"
-        android:contentDescription="Mode Selector"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_mode_photo"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/bbFilterButton"
-        app:layout_constraintStart_toEndOf="@+id/bbShutterContainer"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- 5. Magic Wand / Live Filters (Right) -->
-    <ImageButton
-        android:id="@+id/bbFilterButton"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Live Filters"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_filter_off_color_24dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@+id/bbModeButton"
-        app:layout_constraintTop_toTopOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

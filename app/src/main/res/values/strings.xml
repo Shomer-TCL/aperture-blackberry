@@ -16,7 +16,6 @@
     <string name="gallery_button_description">Gallery</string>
     <string name="google_lens_button_description">Open Google Lens</string>
     <string name="image_view_description">Image preview</string>
-    <string name="pro_button_description">Pro settings</string>
     <string name="shutter_button_description">Shutter</string>
     <string name="video_recording_state_button_description">Pause/resume video recording</string>
 
@@ -268,7 +267,6 @@
     <!-- BlackBerry UI strings -->
     <string name="bb_mode_photo">Photo</string>
     <string name="bb_mode_video">Video</string>
-    <string name="bb_mode_pro">Pro</string>
     <string name="bb_mode_portrait">Portrait</string>
     <string name="bb_mode_pano">Pano</string>
     <string name="bb_mode_scanner">Scanner</string>
