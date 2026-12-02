@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -232,23 +233,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
 
     /**
-     * The list of [Camera]s to use for cycling.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val camerasForCycling = combine(
-        cameraRepository.cameras,
-        cameraMode,
-    ) { cameras, cameraMode ->
-        cameras.filter { it.supportsCameraMode(cameraMode) }.groupBy(Camera::cameraFacing)
-    }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(),
-            initialValue = mapOf(),
-        )
-
-    /**
      * Flow used for camera mode animations.
      */
     val cameraModeTransition = cameraMode
@@ -328,96 +312,16 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
 
     /**
-     * The current list of supported [FlashMode]s.
+     * Shomer: the flash is removed entirely. It is always OFF (no flash, no torch, no
+     * auto flash, no screen flash).
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val supportedFlashModes = cameraConfiguration
-        .mapLatest { cameraConfiguration ->
-            cameraConfiguration.cameraMode.supportedFlashModes.intersect(
-                cameraConfiguration.camera.supportedFlashModes
-            )
-        }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = setOf()
-        )
+    val supportedFlashModes: StateFlow<Set<FlashMode>> =
+        MutableStateFlow(setOf(FlashMode.OFF)).asStateFlow()
 
     /**
-     * Whether force torch mode should be enabled.
+     * The flash mode that will actually be used: always [FlashMode.OFF].
      */
-    private val forceTorch = MutableStateFlow(false)
-
-    /**
-     * Whether QR torch mode should be enabled.
-     */
-    private val qrFlashMode = MutableStateFlow(FlashMode.OFF)
-
-    /**
-     * The user selected flash mode.
-     */
-    private val wantedFlashMode = combine(
-        cameraConfiguration,
-        preferencesRepository.photoFlashMode,
-        preferencesRepository.videoFlashMode,
-        qrFlashMode,
-    ) { cameraConfiguration, photoFlashMode, videoFlashMode, qrFlashMode ->
-        when (cameraConfiguration.cameraMode) {
-            CameraMode.PHOTO -> photoFlashMode
-            CameraMode.VIDEO -> videoFlashMode
-            CameraMode.QR -> qrFlashMode
-        }
-    }
-        .flowOn(Dispatchers.IO)
-        .shareIn(
-            viewModelScope,
-            started = SharingStarted.Eagerly,
-            replay = 1
-        )
-
-    /**
-     * The flash mode that will actually be used.
-     */
-    val flashMode = combine(
-        supportedFlashModes,
-        wantedFlashMode,
-        forceTorch,
-        cameraConfiguration,
-    ) { supportedFlashModes, wantedFlashMode, forceTorch, cameraConfiguration ->
-        val flashMode = wantedFlashMode.takeIf { it in supportedFlashModes } ?: FlashMode.OFF
-
-        val shouldForceTorch = forceTorch
-                && cameraConfiguration.cameraMode == CameraMode.PHOTO
-                && FlashMode.TORCH in cameraConfiguration.camera.supportedFlashModes
-
-        when (shouldForceTorch) {
-            true -> FlashMode.TORCH
-            false -> flashMode
-        }
-    }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = FlashMode.OFF
-        )
-
-    /**
-     * Whether the user should be able to cycle between different flash modes.
-     */
-    val isFlashButtonEnabled = combine(
-        cameraState,
-        cameraMode,
-    ) { cameraState, cameraMode ->
-        cameraState == CameraState.IDLE || cameraMode == CameraMode.VIDEO
-    }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            viewModelScope,
-            started = SharingStarted.WhileSubscribed(),
-            initialValue = false
-        )
+    val flashMode: StateFlow<FlashMode> = MutableStateFlow(FlashMode.OFF).asStateFlow()
 
     /**
      * Grid mode.
@@ -833,21 +737,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      */
     val liveQrResult: StateFlow<QrResult?> get() = qrImageAnalyzer.rawQrResult
 
-    /**
-     * Whether the camera can be flipped.
-     */
-    val canFlipCamera = combine(
-        camerasForCycling,
-        cameraState,
-    ) { camerasForCycling, cameraState ->
-        camerasForCycling.keys.size > 1 && !cameraState.isRecordingVideo
-    }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            viewModelScope,
-            started = SharingStarted.WhileSubscribed(),
-            initialValue = false
-        )
 
     /**
      * Island items.
@@ -1100,9 +989,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 if (!inSingleCaptureMode.value) {
                     location = this@CameraViewModel.location.value
                 }
-                if (cameraFacing.value == CameraFacing.FRONT) {
-                    isReversedHorizontal = preferencesRepository.photoFfcMirror.value
-                }
             },
             mimeType,
             timestamp,
@@ -1167,9 +1053,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     ImageCapture.Metadata().apply {
                         if (!inSingleCaptureMode.value) {
                             location = this@CameraViewModel.location.value
-                        }
-                        if (cameraFacing.value == CameraFacing.FRONT) {
-                            isReversedHorizontal = preferencesRepository.photoFfcMirror.value
                         }
                     },
                     "image/x-adobe-dng",
@@ -1277,36 +1160,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         }
     }
 
-    /**
-     * Flip the camera.
-     */
-    fun flipCamera() = updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-        val cameraForCycling = camerasForCycling.value
-
-        val cameraFacing = cameraForCycling.keys.sortedWith(
-            cameraFacingComparator
-        ).next(cameraConfiguration.camera.cameraFacing) ?: error("No camera available")
-
-        val camera = when (cameraFacing) {
-            CameraFacing.UNKNOWN -> null
-            CameraFacing.FRONT -> cameraRepository.mainFrontCamera
-            CameraFacing.BACK -> cameraRepository.mainBackCamera
-            CameraFacing.EXTERNAL -> null
-        } ?: cameraForCycling[cameraFacing]?.firstOrNull() ?: error(
-            "Camera with facing $cameraFacing not available"
-        )
-
-        if (preferencesRepository.rememberSettings.value) {
-            preferencesRepository.lastCameraFacing.value = camera.cameraFacing
-        }
-
-        emitEvent(Event.FlipCameraAnimation)
-
-        createInitialCameraConfiguration(
-            camera = camera,
-            cameraMode = cameraConfiguration.cameraMode,
-        )
-    }
 
     fun setCameraMode(
         cameraMode: CameraMode,
@@ -1348,65 +1201,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     fun nextCameraMode() = cameraMode.value.next()?.let { setCameraMode(it) }
 
     /**
-     * Cycle flash mode
-     *
-     * @param forceTorch Whether force torch mode should be toggled
-     * @return true if the flash mode was changed, false otherwise
-     */
-    fun cycleFlashMode(forceTorch: Boolean): Boolean {
-        val cameraConfiguration = _cameraConfiguration.value ?: return false
-
-        // Long-press is supported only on photo mode and if torch mode is available
-        val forceTorchAvailable = cameraConfiguration.cameraMode == CameraMode.PHOTO
-                && cameraConfiguration.camera.supportedFlashModes.contains(FlashMode.TORCH)
-        if (forceTorch && !forceTorchAvailable) {
-            this.forceTorch.value = false
-
-            return false
-        }
-
-        when (forceTorch) {
-            true -> {
-                this.forceTorch.value = this.forceTorch.value.not()
-            }
-
-            else -> when (this.forceTorch.value) {
-                true -> {
-                    // Just disable torch mode
-                    this.forceTorch.value = false
-                }
-
-                false -> supportedFlashModes.value.toList().next(flashMode.value)?.let {
-                    when (cameraConfiguration.cameraMode) {
-                        CameraMode.PHOTO -> preferencesRepository.photoFlashMode.value = it
-                        CameraMode.VIDEO -> preferencesRepository.videoFlashMode.value = it
-                        CameraMode.QR -> qrFlashMode.value = it
-                    }
-                }
-            }
-        }
-
-        // Check if we should show the force torch suggestion
-        if (!preferencesRepository.forceTorchHelpShown.value) {
-            if (forceTorch) {
-                // The user figured it out by themself
-                preferencesRepository.forceTorchHelpShown.value = true
-            } else {
-                emitEvent(Event.ShowForceTorchHelp)
-            }
-        }
-
-        return true
-    }
-
-    /**
-     * Set whether the force torch help has been shown.
-     */
-    fun setForceModeHelpShown(forceTorchHelpShown: Boolean) {
-        preferencesRepository.forceTorchHelpShown.value = forceTorchHelpShown
-    }
-
-    /**
      * Cycle to the next grid mode.
      */
     fun cycleGridMode() {
@@ -1418,9 +1212,23 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     fun setGridMode(gridMode: GridMode) {
-        if (preferencesRepository.rememberGridStabilization.value) {
-            preferencesRepository.lastGridMode.value = gridMode
-        }
+        // Shomer: always apply; when "remember" is off the value is reset at the next start
+        preferencesRepository.lastGridMode.value = gridMode
+    }
+
+    /**
+     * Shomer: current camera configuration (null before the first bind).
+     */
+    val currentCameraConfiguration: CameraConfiguration?
+        get() = _cameraConfiguration.value
+
+    fun isVideoStabilizationEnabled() = preferencesRepository.videoStabilization.value
+
+    /**
+     * Shomer: video stabilization on/off. A change triggers a camera rebind.
+     */
+    fun setVideoStabilizationEnabled(enabled: Boolean) {
+        preferencesRepository.videoStabilization.value = enabled
     }
 
     fun setLevelerEnabled(enabled: Boolean) {
@@ -1468,17 +1276,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 extensionMode = targetMode,
             )
         }
-
-    /**
-     * Directly set the flash mode.
-     */
-    fun setFlashMode(flashMode: FlashMode) {
-        when (cameraMode.value) {
-            CameraMode.PHOTO -> preferencesRepository.photoFlashMode.value = flashMode
-            CameraMode.VIDEO -> preferencesRepository.videoFlashMode.value = flashMode
-            CameraMode.QR -> qrFlashMode.value = flashMode
-        }
-    }
 
     /**
      * Directly set the timer mode.
@@ -1533,10 +1330,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         }
 
     fun setCaptureModePreference(mode: Int, zsl: Boolean) {
-        if (preferencesRepository.rememberFormatResolutionCaptureMode.value) {
-            preferencesRepository.photoCaptureMode.value = mode
-            preferencesRepository.enableZsl.value = zsl
-        }
+        // Shomer: always apply; when "remember" is off the value is reset at the next start
+        preferencesRepository.photoCaptureMode.value = mode
+        preferencesRepository.enableZsl.value = zsl
     }
 
     fun getPhotoCaptureModePreference(): Int = preferencesRepository.photoCaptureMode.value
@@ -2002,15 +1798,6 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         private val LOG_TAG = CameraViewModel::class.simpleName!!
 
         private const val SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES = 8 * 1024 * 1024 // 8 MiB
-
-        private val cameraFacingComparator = Comparator.comparingInt<CameraFacing> {
-            when (it) {
-                CameraFacing.UNKNOWN -> 3
-                CameraFacing.FRONT -> 1
-                CameraFacing.BACK -> 0
-                CameraFacing.EXTERNAL -> 2
-            }
-        }
 
         private val RAW_FORMATS = listOf(
             ImageFormat.RAW10,

@@ -3,173 +3,124 @@
      SPDX-FileCopyrightText: The LineageOS Project
      SPDX-License-Identifier: Apache-2.0
 -->
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Shomer: feature-phone bottom bar for a 240x320 screen.
+     Row 1: the three modes (D-pad left/right), the current one highlighted.
+     Row 2: soft-key hints: left soft key, OK (centre), right soft key. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/bbBottomDeck"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/bottom_bar_height"
-    android:background="@drawable/bb_bottom_deck_gradient"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:paddingHorizontal="10dp">
+    android:layout_height="wrap_content"
+    android:background="#CC000000"
+    android:orientation="vertical">
 
-    <!-- Shomer: key-only phone. Gallery, flip, filter stay in the layout (code uses
-         their ids) but are hidden; mode labels show what D-pad left/right does. -->
+    <!-- Hidden: gallery thumbnail (code keeps its last-photo uri) and the shutter, which
+         the OK key fires with performClick(). -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone">
 
-    <!-- Gallery thumbnail (hidden) -->
-    <androidx.cardview.widget.CardView
-        android:id="@+id/galleryButtonCardView"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:backgroundTint="#333333"
-        android:visibility="gone"
-        app:cardCornerRadius="20dp"
-        app:cardElevation="0dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
+        <androidx.cardview.widget.CardView
+            android:id="@+id/galleryButtonCardView"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:visibility="gone">
 
             <ImageView
                 android:id="@+id/galleryButtonIconImageView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:contentDescription="@string/gallery_button_description"
-                android:scaleX="0.50"
-                android:scaleY="0.50"
-                app:tint="?attr/colorOnSecondaryContainer" />
+                android:contentDescription="@string/gallery_button_description" />
 
             <ImageView
                 android:id="@+id/galleryButtonPreviewImageView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@string/gallery_button_description"
-                android:scaleType="centerCrop"
                 android:visibility="gone" />
+        </androidx.cardview.widget.CardView>
 
+        <FrameLayout
+            android:id="@+id/bbShutterContainer"
+            android:layout_width="64dp"
+            android:layout_height="64dp">
+
+            <View
+                android:id="@+id/bbShutterBorder"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/capture_button_border"
+                android:visibility="invisible" />
+
+            <ImageButton
+                android:id="@+id/shutterButton"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@null"
+                android:contentDescription="@string/shutter_button_description"
+                android:soundEffectsEnabled="false"
+                android:src="@drawable/avd_photo_capture" />
+
+            <ImageButton
+                android:id="@+id/videoRecordingStateButton"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@null"
+                android:contentDescription="@string/video_recording_state_button_description"
+                android:src="@drawable/avd_video_recording_pause"
+                android:visibility="gone" />
         </FrameLayout>
-
-    </androidx.cardview.widget.CardView>
-
-    <!-- Flip camera (hidden) -->
-    <ImageButton
-        android:id="@+id/flipCameraButton"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/flip_camera_button_description"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_camera_rear_bb_white_24dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Live filters (hidden) -->
-    <ImageButton
-        android:id="@+id/bbFilterButton"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Live Filters"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_filter_off_color_24dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Mode on the left of the current one (D-pad LEFT) -->
-    <TextView
-        android:id="@+id/shomerModeLeft"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:textColor="#B3FFFFFF"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/bbShutterContainer"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Current mode name, shown in QR mode where there is no shutter -->
-    <TextView
-        android:id="@+id/shomerModeCurrent"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="#FFFFFFFF"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Mode on the right of the current one (D-pad RIGHT) -->
-    <TextView
-        android:id="@+id/shomerModeRight"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:gravity="end|center_vertical"
-        android:textColor="#B3FFFFFF"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@+id/bbShutterContainer"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Shutter (centre): fired by the OK key -->
-    <FrameLayout
-        android:id="@+id/bbShutterContainer"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-        <!-- Outer Border for Timer / Animation -->
-        <View
-            android:id="@+id/bbShutterBorder"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_gravity="center"
-            android:background="@drawable/capture_button_border"
-            android:visibility="invisible" />
-
-        <!-- Main Button Circle -->
-        <ImageButton
-            android:id="@+id/shutterButton"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_gravity="center"
-            android:background="@null"
-            android:contentDescription="@string/shutter_button_description"
-            android:scaleType="centerInside"
-            android:soundEffectsEnabled="false"
-            android:src="@drawable/avd_photo_capture" />
-
-        <!-- Video recording state indicator (inside/over shutter) -->
-        <ImageButton
-            android:id="@+id/videoRecordingStateButton"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center"
-            android:background="@null"
-            android:contentDescription="@string/video_recording_state_button_description"
-            android:src="@drawable/avd_video_recording_pause"
-            android:visibility="gone" />
-
     </FrameLayout>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <!-- Row 1: modes -->
+    <LinearLayout
+        android:id="@+id/shomerModeStrip"
+        android:layout_width="match_parent"
+        android:layout_height="22dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/shomerModeQr"
+            style="@style/ShomerModeLabel"
+            android:text="@string/shomer_mode_qr" />
+
+        <TextView
+            android:id="@+id/shomerModePhoto"
+            style="@style/ShomerModeLabel"
+            android:text="@string/shomer_mode_photo" />
+
+        <TextView
+            android:id="@+id/shomerModeVideo"
+            style="@style/ShomerModeLabel"
+            android:text="@string/shomer_mode_video" />
+    </LinearLayout>
+
+    <!-- Row 2: soft keys -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:background="#FF000000"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
+
+        <TextView
+            android:id="@+id/shomerSoftLeft"
+            style="@style/ShomerSoftKey"
+            android:gravity="start|center_vertical"
+            android:text="@string/shomer_soft_menu" />
+
+        <TextView
+            android:id="@+id/shomerSoftCenter"
+            style="@style/ShomerSoftKey"
+            android:gravity="center" />
+
+        <TextView
+            android:id="@+id/shomerSoftRight"
+            style="@style/ShomerSoftKey"
+            android:gravity="end|center_vertical" />
+    </LinearLayout>
+
+</LinearLayout>

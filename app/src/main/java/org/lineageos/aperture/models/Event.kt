@@ -20,16 +20,6 @@ sealed interface Event {
     data object NoCamera : Event
 
     /**
-     * Show the force torch introduction.
-     */
-    data object ShowForceTorchHelp : Event
-
-    /**
-     * Start the flip camera button animation.
-     */
-    data object FlipCameraAnimation : Event
-
-    /**
      * Photo capture event.
      */
     sealed interface PhotoCaptureStatus : Event {

@@ -56,7 +56,8 @@ class CameraRepository(
     private val internalCameras by lazy {
         cameraProvider.availableCameraInfos
             .filter { cameraXCameraInfo ->
-                cameraXCameraInfo.lensFacing != CameraSelector.LENS_FACING_EXTERNAL
+                // Shomer: the front camera is removed entirely, only back cameras are used
+                cameraXCameraInfo.lensFacing == CameraSelector.LENS_FACING_BACK
                         && cameraXCameraInfo.isInternalCameraAllowed()
             }
             .mapToCamera()
@@ -65,12 +66,6 @@ class CameraRepository(
     val mainBackCamera by lazy {
         internalCameras.firstOrNull { camera ->
             camera.cameraFacing == CameraFacing.BACK
-        }
-    }
-
-    val mainFrontCamera by lazy {
-        internalCameras.firstOrNull { camera ->
-            camera.cameraFacing == CameraFacing.FRONT
         }
     }
 
@@ -92,8 +87,9 @@ class CameraRepository(
         )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val cameras = externalCameras.mapLatest { externalCameras ->
-        internalCameras + externalCameras
+    val cameras = externalCameras.mapLatest { _ ->
+        // Shomer: external (USB) cameras are not used either, back cameras only
+        internalCameras.filter { it.cameraFacing == CameraFacing.BACK }
     }
         .flowOn(Dispatchers.IO)
         .shareIn(

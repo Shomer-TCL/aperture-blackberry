@@ -24,7 +24,6 @@ import org.lineageos.aperture.models.CameraMode
 import org.lineageos.aperture.models.ColorCorrectionAberrationMode
 import org.lineageos.aperture.models.DistortionCorrectionMode
 import org.lineageos.aperture.models.EdgeMode
-import org.lineageos.aperture.models.FlashMode
 import org.lineageos.aperture.models.FrameRate
 import org.lineageos.aperture.models.GestureAction
 import org.lineageos.aperture.models.GridMode
@@ -260,48 +259,6 @@ class PreferencesRepository(
     ).asPreferenceHolder()
 
     /**
-     * Toggle left-right mirroring of the front facing camera images.
-     */
-    val photoFfcMirror = primitivePreference(
-        key = "photo_ffc_mirror",
-        defaultValue = true,
-    ).asPreferenceHolder()
-
-    /**
-     * Desired [FlashMode] for photos.
-     */
-    val photoFlashMode = enumPreference(
-        key = "photo_flash_mode",
-        defaultValue = FlashMode.AUTO,
-        enumMapper = {
-            when (it) {
-                FlashMode.OFF -> "off"
-                FlashMode.AUTO -> "auto"
-                FlashMode.ON -> "on"
-                FlashMode.TORCH -> "torch"
-                FlashMode.SCREEN -> "screen"
-            }
-        },
-    ).asPreferenceHolder()
-
-    /**
-     * Desired [FlashMode] for videos.
-     */
-    val videoFlashMode = enumPreference(
-        key = "video_flash_mode",
-        defaultValue = FlashMode.OFF,
-        enumMapper = {
-            when (it) {
-                FlashMode.OFF -> "off"
-                FlashMode.AUTO -> "auto"
-                FlashMode.ON -> "on"
-                FlashMode.TORCH -> "torch"
-                FlashMode.SCREEN -> "screen"
-            }
-        },
-    ).asPreferenceHolder()
-
-    /**
      * Desired [ExtensionMode] for photos.
      */
     val photoEffect = enumPreference(
@@ -498,14 +455,6 @@ class PreferencesRepository(
                 HotPixelMode.HIGH_QUALITY -> "high_quality"
             }
         },
-    ).asPreferenceHolder()
-
-    /**
-     * Whether force torch help dialog has been shown.
-     */
-    val forceTorchHelpShown = primitivePreference(
-        key = "force_torch_help_shown",
-        defaultValue = false,
     ).asPreferenceHolder()
 
     /**

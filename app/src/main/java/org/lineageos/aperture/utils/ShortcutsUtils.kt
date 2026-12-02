@@ -14,23 +14,15 @@ import org.lineageos.aperture.CameraActivity
 import org.lineageos.aperture.R
 
 object ShortcutsUtils {
-    const val SHORTCUT_ID_SELFIE = "shortcut_selfie"
+    private const val SHORTCUT_ID_SELFIE = "shortcut_selfie"
     const val SHORTCUT_ID_VIDEO = "shortcut_video"
     const val SHORTCUT_ID_QR = "shortcut_qr"
 
     fun registerShortcuts(context: Context) {
         val shortcutManager = context.getSystemService(ShortcutManager::class.java)
+        // Shomer: no front camera, so no selfie shortcut (also disable an old pinned one)
+        runCatching { shortcutManager.disableShortcuts(listOf(SHORTCUT_ID_SELFIE)) }
         shortcutManager.dynamicShortcuts = listOf(
-            ShortcutInfo.Builder(context, SHORTCUT_ID_SELFIE)
-                .setShortLabel(context.getString(R.string.shortcut_selfie))
-                .setLongLabel(context.getString(R.string.shortcut_selfie))
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_shortcut_selfie))
-                .setIntent(
-                    Intent(context, CameraActivity::class.java)
-                        .setAction(SHORTCUT_ID_SELFIE)
-                        .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                )
-                .build(),
             ShortcutInfo.Builder(context, SHORTCUT_ID_VIDEO)
                 .setShortLabel(context.getString(R.string.shortcut_video))
                 .setLongLabel(context.getString(R.string.shortcut_video))

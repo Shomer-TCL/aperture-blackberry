@@ -79,7 +79,6 @@ import androidx.camera.video.QualitySelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.CameraController
 import androidx.camera.view.PreviewView
-import androidx.camera.view.ScreenFlashView
 import androidx.camera.viewfinder.core.ZoomGestureDetector
 import androidx.cardview.widget.CardView
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -136,7 +135,6 @@ import org.lineageos.aperture.models.CameraFacing
 import org.lineageos.aperture.models.CameraMode
 import org.lineageos.aperture.models.CameraState
 import org.lineageos.aperture.models.Event
-import org.lineageos.aperture.models.FlashMode
 import org.lineageos.aperture.models.GestureAction
 import org.lineageos.aperture.models.GridMode
 import org.lineageos.aperture.models.HardwareKey
@@ -148,10 +146,10 @@ import org.lineageos.aperture.models.Rotation
 import org.lineageos.aperture.models.ThermalStatus
 import org.lineageos.aperture.models.TimerMode
 import org.lineageos.aperture.models.VideoDynamicRange
-import org.lineageos.aperture.models.VideoMirrorMode
 import org.lineageos.aperture.models.VideoStabilizationMode
 import org.lineageos.aperture.ui.dialogs.LocationPermissionsDialog
 import org.lineageos.aperture.ui.dialogs.QrBottomSheetDialog
+import org.lineageos.aperture.ui.dialogs.ShomerListDialog
 import org.lineageos.aperture.ui.views.CameraModeSelectorLayout
 import org.lineageos.aperture.ui.views.CapturePreviewLayout
 import org.lineageos.aperture.ui.views.CountDownView
@@ -187,8 +185,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val countDownView by lazy { findViewById<CountDownView>(R.id.countDownView) }
     private val effectButton by lazy { findViewById<Button>(R.id.effectButton) }
     private val exposureLevel by lazy { findViewById<VerticalSlider>(R.id.exposureLevel) }
-    private val flashButton by lazy { findViewById<ImageButton>(R.id.flashButton) }
-    private val flipCameraButton by lazy { findViewById<ImageButton>(R.id.flipCameraButton) }
     private val galleryButtonCardView by lazy { findViewById<CardView>(R.id.galleryButtonCardView) }
     private val galleryButtonIconImageView by lazy { findViewById<ImageView>(R.id.galleryButtonIconImageView) }
     private val galleryButtonPreviewImageView by lazy { findViewById<ImageView>(R.id.galleryButtonPreviewImageView) }
@@ -201,7 +197,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val mainLayout by lazy { findViewById<ConstraintLayout>(R.id.mainLayout) }
     private val micButton by lazy { findViewById<Button>(R.id.micButton) }
     private val previewBlurView by lazy { findViewById<PreviewBlurView>(R.id.previewBlurView) }
-    private val screenFlashView by lazy { findViewById<ScreenFlashView>(R.id.screenFlashView) }
     private val secondaryBottomBarLayout by lazy { findViewById<ConstraintLayout>(R.id.secondaryBottomBarLayout) }
     private val secondaryTopBarLayout by lazy { findViewById<HorizontalScrollView>(R.id.secondaryTopBarLayout) }
     private val settingsButton by lazy { findViewById<Button>(R.id.settingsButton) }
@@ -217,7 +212,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     // BlackBerry UI Views
     private val bbTopBarContainer by lazy { findViewById<LinearLayout>(R.id.bbTopBarLayout) }
-    private val btnBbFlash by lazy { findViewById<ImageButton>(R.id.btnBbFlash) }
     private val btnBbTimer by lazy { findViewById<ImageButton>(R.id.btnBbTimer) }
     private val btnBbAspectRatio by lazy { findViewById<ImageButton>(R.id.btnBbAspectRatio) }
     private val btnBbHdr by lazy { findViewById<ImageButton>(R.id.btnBbHdr) }
@@ -225,10 +219,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val btnBbSettings by lazy { findViewById<ImageButton>(R.id.btnBbSettings) }
     private val llBbSubmenu by lazy { findViewById<LinearLayout>(R.id.llBbSubmenu) }
 
-    private val bbFilterButton by lazy { findViewById<ImageButton>(R.id.bbFilterButton) }
     private val bbFilterRibbonContainer by lazy { findViewById<HorizontalScrollView>(R.id.bbFilterRibbonLayout) }
     private val bbFilterItemList by lazy { findViewById<LinearLayout>(R.id.bbFilterItemList) }
-    private val bbBottomDeck by lazy { findViewById<ConstraintLayout>(R.id.bbBottomDeckLayout) }
+    private val bbBottomDeck by lazy { findViewById<View>(R.id.bbBottomDeckLayout) }
 
     private var isSquareMode: Boolean = false
     private var isHdrEnabled: Boolean = false
@@ -346,10 +339,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         }
                         viewFinder.setRenderEffect(effect)
                     }
-                    bbFilterButton.setImageResource(
-                        if (it == BbFilter.NONE) R.drawable.ic_filter_off_color_24dp
-                        else R.drawable.ic_filter_on_color_24dp
-                    )
                 }
             }
         }
@@ -560,6 +549,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return
         }
         currentLiveQrResult = qrResult
+        updateShomerSoftKeys()
         Log.d(LOG_TAG, "updateLiveQrChip: text=${qrResult?.text}, isVisible=${chipView.isVisible}")
 
         if (qrResult == null) {
@@ -803,16 +793,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private val forceTorchSnackbar by lazy {
-        Snackbar.make(
-            secondaryBottomBarLayout, R.string.force_torch_help, Snackbar.LENGTH_INDEFINITE
-        )
-            .setAnchorView(secondaryBottomBarLayout)
-            .setAction(android.R.string.ok) {
-                viewModel.setForceModeHelpShown(true)
-            }
-    }
-
     enum class ShutterAnimation(val resourceId: Int) {
         InitPhoto(R.drawable.avd_photo_capture),
         InitVideo(R.drawable.avd_mode_video_photo),
@@ -856,10 +836,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         },
 
         // Shortcuts
-        ShortcutsUtils.SHORTCUT_ID_SELFIE to {
-            viewModel.initialCameraMode = CameraMode.PHOTO
-            viewModel.initialCameraFacing = CameraFacing.FRONT
-        },
         ShortcutsUtils.SHORTCUT_ID_VIDEO to {
             viewModel.initialCameraMode = CameraMode.VIDEO
             viewModel.initialCameraFacing = CameraFacing.BACK
@@ -911,14 +887,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             intentActions[it]?.invoke()
         }
 
-        // Handle assistant intent
-        assistantIntent?.useFrontCamera?.let {
-            viewModel.initialCameraFacing = if (it) {
-                CameraFacing.FRONT
-            } else {
-                CameraFacing.BACK
-            }
-        }
+        // Shomer: the front camera is removed; assistant "use front camera" is ignored
+        viewModel.initialCameraFacing = CameraFacing.BACK
 
         // Setup window insets
         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { _, windowInsets ->
@@ -973,8 +943,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 GoogleLensUtils.launchGoogleLens(this)
             }
         }
-        flashButton.setOnClickListener { viewModel.cycleFlashMode(false) }
-        flashButton.setOnLongClickListener { viewModel.cycleFlashMode(true) }
 
         // Observe manual focus
         viewFinder.setOnTouchListener { _, event ->
@@ -1048,8 +1016,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         // Set primary bar button callbacks
-        flipCameraButton.setOnClickListener { viewModel.flipCamera() }
-
         videoRecordingStateButton.setOnClickListener {
             viewModel.onVideoRecordingStateButtonPress()
         }
@@ -1180,8 +1146,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     override fun onDestroy() {
-        // Detach CameraController from ScreenFlashView
-        screenFlashView.setController(null)
+        shomerMenu?.dismiss()
+        shomerMenu = null
 
         // Detach CameraController from PreviewView
         viewFinder.controller = null
@@ -1234,16 +1200,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             viewModel.event.collect { event ->
                 when (event) {
                     is Event.NoCamera -> noCamera()
-
-                    is Event.ShowForceTorchHelp -> if (!forceTorchSnackbar.isShownOrQueued) {
-                        forceTorchSnackbar.show()
-                    }
-
-                    is Event.FlipCameraAnimation -> {
-                        (flipCameraButton.drawable as? AnimatedVectorDrawable)?.start() ?: run {
-                            flipCameraButton.animate().rotationBy(180f).setDuration(300).start()
-                        }
-                    }
 
                     is Event.PhotoCaptureStatus -> when (event) {
                         is Event.PhotoCaptureStatus.CaptureStarted -> {
@@ -1307,7 +1263,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Shomer: no shutter in QR mode, OK acts on the code instead
                 shutterButton.isInvisible = cameraMode == CameraMode.QR
-                updateShomerModeLabels(cameraMode)
+                updateShomerSoftKeys()
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setCurrentCameraMode(cameraMode)
@@ -1315,15 +1271,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 // Update BlackBerry UI
                 btnBbHdr.isVisible = cameraMode == CameraMode.PHOTO
                 updateLiveQrChip(viewModel.liveQrResult.value)
-            }
-        }
-
-        launch {
-            viewModel.cameraFacing.collectLatest { cameraFacing ->
-                flipCameraButton.setImageResource(
-                    if (cameraFacing == CameraFacing.FRONT) R.drawable.ic_camera_front_bb_white_24dp
-                    else R.drawable.ic_camera_rear_bb_white_24dp
-                )
             }
         }
 
@@ -1454,6 +1401,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setInSingleCaptureMode(inSingleCaptureMode)
+                updateShomerSoftKeys()
             }
         }
 
@@ -1471,11 +1419,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 // Update primary bar buttons
                 galleryButtonCardView.isEnabled = cameraState == CameraState.IDLE
                 // Shutter button must stay enabled
-                flipCameraButton.isEnabled = cameraState == CameraState.IDLE
                 // Shomer: pause/resume button stays hidden (touch only)
                 shomerRecordingTime.isVisible = cameraState.isRecordingVideo
-                shomerModeLeft.isInvisible = cameraState != CameraState.IDLE
-                shomerModeRight.isInvisible = cameraState != CameraState.IDLE
+                updateShomerSoftKeys()
 
                 // Update camera mode selector
                 cameraModeSelectorLayout.setCameraState(cameraState)
@@ -1521,12 +1467,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Rotate secondary bottom bar buttons
                 lensSelectorLayout.setScreenRotation(screenRotation)
-                flashButton.smoothRotate(compensationValue)
 
                 // Rotate primary bar buttons
                 galleryButtonCardView.smoothRotate(compensationValue)
                 shutterButton.smoothRotate(compensationValue)
-                flipCameraButton.smoothRotate(compensationValue)
 
                 // Rotate capture preview
                 capturePreviewLayout.setScreenRotation(screenRotation)
@@ -1539,45 +1483,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.capturedMedia.collectLatest { capturedMedia ->
                 updateGalleryButton(capturedMedia.firstOrNull(), false)
-            }
-        }
-
-        launch {
-            viewModel.supportedFlashModes.collectLatest { supportedFlashModes ->
-                // Hide the button if the only available mode is off,
-                // we want the user to know if any other mode is being used
-                flashButton.isVisible = supportedFlashModes.size != 1
-                        || supportedFlashModes.first() != FlashMode.OFF
-            }
-        }
-
-        launch {
-            viewModel.flashMode.collectLatest { flashMode ->
-                // Update secondary bar buttons
-                flashButton.setImageResource(
-                    when (flashMode) {
-                        FlashMode.OFF -> R.drawable.ic_flash_off
-                        FlashMode.AUTO -> R.drawable.ic_flash_auto
-                        FlashMode.ON -> R.drawable.ic_flash_on
-                        FlashMode.TORCH -> R.drawable.ic_flashlight_on
-                        FlashMode.SCREEN -> R.drawable.ic_flash_screen
-                    }
-                )
-
-                // Update BlackBerry Top Bar Flash button
-                btnBbFlash.setImageResource(
-                    when (flashMode) {
-                        FlashMode.OFF -> R.drawable.ic_flash_off_white_24dp
-                        FlashMode.AUTO -> R.drawable.ic_flash_auto_white_24dp
-                        FlashMode.ON, FlashMode.TORCH, FlashMode.SCREEN -> R.drawable.ic_flash_on_white_24dp
-                    }
-                )
-            }
-        }
-
-        launch {
-            viewModel.isFlashButtonEnabled.collectLatest { isFlashButtonEnabled ->
-                flashButton.isEnabled = isFlashButtonEnabled
             }
         }
 
@@ -2020,12 +1925,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         launch {
-            viewModel.canFlipCamera.collectLatest { canFlipCamera ->
-                // Shomer: flip button stays hidden (touch only)
-            }
-        }
-
-        launch {
             viewModel.islandItems.collectLatest { islandItems ->
                 islandView.setItems(islandItems)
             }
@@ -2043,583 +1942,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun setupBbUi() {
-        setupTopBarSubmenus()
-    }
-
-    private fun setupTopBarSubmenus() {
-        btnBbFlash.setOnClickListener {
-            if (llBbSubmenu.isVisible && llBbSubmenu.tag == "flash") {
-                llBbSubmenu.isVisible = false
-            } else {
-                showFlashSubmenu()
-            }
-            updateOverlaysVisibility()
-        }
-
-        btnBbTimer.setOnClickListener {
-            if (llBbSubmenu.isVisible && llBbSubmenu.tag == "timer") {
-                llBbSubmenu.isVisible = false
-            } else {
-                showTimerSubmenu()
-            }
-            updateOverlaysVisibility()
-        }
-
-        btnBbAspectRatio.setOnClickListener {
-            if (llBbSubmenu.isVisible && llBbSubmenu.tag == "ratio") {
-                llBbSubmenu.isVisible = false
-            } else {
-                showAspectRatioSubmenu()
-            }
-            updateOverlaysVisibility()
-        }
-
-        btnBbHdr.setOnClickListener {
-            if (llBbSubmenu.isVisible && llBbSubmenu.tag == "hdr") {
-                llBbSubmenu.isVisible = false
-            } else {
-                showHdrSubmenu()
-            }
-            updateOverlaysVisibility()
-        }
-
-        btnBbGrid.setOnClickListener {
-            if (llBbSubmenu.isVisible && llBbSubmenu.tag == "grid") {
-                llBbSubmenu.isVisible = false
-            } else {
-                showGridSubmenu()
-            }
-            updateOverlaysVisibility()
-        }
-
-        btnBbSettings.setOnClickListener {
-            openSettings()
-        }
-    }
-
-    private fun getScaledSubmenuDrawable(iconRes: Int, isSelected: Boolean): Drawable? {
-        val iconHeight = 16.px
-        return ContextCompat.getDrawable(this, iconRes)?.mutate()?.apply {
-            val aspect = intrinsicWidth.toFloat() / intrinsicHeight.toFloat().coerceAtLeast(1f)
-            val iconWidth = (iconHeight * aspect).toInt()
-            setBounds(0, 0, iconWidth, iconHeight)
-            setTint(if (isSelected) Color.BLACK else Color.WHITE)
-        }
-    }
-
-    private fun showFlashSubmenu() {
-        llBbSubmenu.removeAllViews()
-        llBbSubmenu.tag = "flash"
-        llBbSubmenu.isVisible = true
-        updateOverlaysVisibility()
-
-        val row = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(12.px, 6.px, 12.px, 6.px)
-        }
-
-        val currentFlash = viewModel.flashMode.value
-        val options = listOf(
-            Triple(FlashMode.OFF, R.drawable.ic_flash_off_white_24dp, "OFF"),
-            Triple(FlashMode.AUTO, R.drawable.ic_flash_auto_white_24dp, "AUTO"),
-            Triple(FlashMode.ON, R.drawable.ic_flash_on_white_24dp, "ON")
-        )
-
-        for ((mode, iconRes, label) in options) {
-            val isSelected = currentFlash == mode
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                text = label
-                textSize = 10f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                val iconDrawable = getScaledSubmenuDrawable(iconRes, isSelected)
-                setCompoundDrawables(iconDrawable, null, null, null)
-                compoundDrawablePadding = 4.px
-                gravity = Gravity.CENTER
-                setPadding(8.px, 2.px, 8.px, 2.px)
-                setOnClickListener {
-                    viewModel.setFlashMode(mode)
-                    viewModel.cameraController.flashMode = mode
-                    btnBbFlash.setImageResource(iconRes)
-                    llBbSubmenu.isVisible = false
-                    updateOverlaysVisibility()
-                }
-            }
-            row.addView(btn)
-        }
-        llBbSubmenu.addView(row)
-    }
-
-    private fun showTimerSubmenu() {
-        llBbSubmenu.removeAllViews()
-        llBbSubmenu.tag = "timer"
-        llBbSubmenu.isVisible = true
-        updateOverlaysVisibility()
-
-        val row = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(12.px, 6.px, 12.px, 6.px)
-        }
-
-        val currentTimer = viewModel.timerMode.value
-        val options = listOf(
-            Triple(TimerMode.OFF, R.drawable.ic_timer_off_white_24dp, "OFF"),
-            Triple(TimerMode.ON_3S, R.drawable.ic_timer_3_white_24dp, "3s"),
-            Triple(TimerMode.ON_10S, R.drawable.ic_timer_10_white_24dp, "10s")
-        )
-
-        for ((mode, iconRes, label) in options) {
-            val isSelected = currentTimer == mode
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                text = label
-                textSize = 10f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                val iconDrawable = getScaledSubmenuDrawable(iconRes, isSelected)
-                setCompoundDrawables(iconDrawable, null, null, null)
-                compoundDrawablePadding = 4.px
-                gravity = Gravity.CENTER
-                setPadding(8.px, 2.px, 8.px, 2.px)
-                setOnClickListener {
-                    viewModel.setTimerMode(mode)
-                    btnBbTimer.setImageResource(iconRes)
-                    llBbSubmenu.isVisible = false
-                    updateOverlaysVisibility()
-                }
-            }
-            row.addView(btn)
-        }
-        llBbSubmenu.addView(row)
-    }
-
-    data class RatioOption(
-        val iconRes: Int,
-        val ratio: Int,
-        val isSquare: Boolean,
-        val is3_2: Boolean,
-        val name: String
-    )
-
-    private fun showAspectRatioSubmenu() {
-        llBbSubmenu.removeAllViews()
-        llBbSubmenu.tag = "ratio"
-        llBbSubmenu.isVisible = true
-        updateOverlaysVisibility()
-
-        // 1. Aspect Ratio selector row
-        val ratioRow = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(8.px, 4.px, 8.px, 4.px)
-        }
-
-        val ratioOptions = listOf(
-            RatioOption(R.drawable.ic_ratio_4_3_white_24dp, AspectRatio.RATIO_4_3, false, false, "4:3"),
-            RatioOption(R.drawable.ic_ratio_16_9_white_24dp, AspectRatio.RATIO_16_9, false, false, "16:9"),
-            RatioOption(R.drawable.ic_ratio_square_white_24dp, AspectRatio.RATIO_4_3, true, false, "1:1"),
-            RatioOption(R.drawable.ic_ratio_3_2_white_24dp, AspectRatio.RATIO_4_3, false, true, "3:2")
-        )
-
-        for (opt in ratioOptions) {
-            val isCurrent = when {
-                opt.isSquare -> isSquareMode
-                opt.is3_2 -> is3_2Mode
-                else -> !isSquareMode && !is3_2Mode && currentSelectedRatio == opt.ratio
-            }
-
-            val btn = ImageButton(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                setBackgroundResource(if (isCurrent) R.drawable.lens_selector_button_background else android.R.color.transparent)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isCurrent) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                setImageResource(opt.iconRes)
-                imageTintList = ColorStateList.valueOf(if (isCurrent) Color.BLACK else Color.WHITE)
-                setPadding(6.px, 6.px, 6.px, 6.px)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setOnClickListener {
-                    currentSelectedRatio = opt.ratio
-                    isSquareMode = opt.isSquare
-                    is3_2Mode = opt.is3_2
-                    updateViewFinderFraming()
-                    btnBbAspectRatio.setImageResource(opt.iconRes)
-                    saveAspectRatioState()
-
-                    // Ensure target resolution matches this format
-                    val resList = getAvailableResolutions(opt.ratio, opt.isSquare, opt.is3_2)
-                    val def = resList.find { it.size == currentTargetResolution } ?: resList.getOrNull(0) ?: resList.first()
-                    currentTargetResolution = def.size
-                    currentCaptureResolution = def.captureSize
-                    currentResolutionLabel = def.label
-                    saveResolutionState()
-
-                    val underlyingRatio = if (opt.isSquare || opt.is3_2) AspectRatio.RATIO_4_3 else opt.ratio
-                    viewModel.setPhotoAspectRatio(underlyingRatio)
-                    viewModel.rebindCamera()
-                    showAspectRatioSubmenu()
-                }
-            }
-            ratioRow.addView(btn)
-        }
-        llBbSubmenu.addView(ratioRow)
-
-        // 2. Divider / Header
-        // 2. Resolutions row
-        val resList = getAvailableResolutions(currentSelectedRatio, isSquareMode, is3_2Mode)
-        if (currentTargetResolution == null || resList.none { it.size == currentTargetResolution }) {
-            resList.firstOrNull()?.let {
-                currentTargetResolution = it.size
-                currentCaptureResolution = it.captureSize
-                currentResolutionLabel = it.label
-            }
-        }
-
-        // Header
-        val header = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 6.px, 0, 4.px)
-            }
-            text = getString(R.string.bb_resolution_header, currentResolutionLabel)
-            textSize = 10f
-            setTextColor(Color.parseColor("#BBBBBB"))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        llBbSubmenu.addView(header)
-
-        val scroll = HorizontalScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            isHorizontalScrollBarEnabled = false
-        }
-        val resRow = LinearLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL
-            )
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(12.px, 2.px, 12.px, 2.px)
-        }
-
-        for (opt in resList) {
-            val isSelected = currentTargetResolution == opt.size || (currentTargetResolution == null && opt == resList.getOrNull(1))
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 36.px).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                text = "${opt.label}\n${opt.mp}"
-                textSize = 9f
-                setLineSpacing(0f, 0.9f)
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                setPadding(10.px, 2.px, 10.px, 2.px)
-                setOnClickListener {
-                    currentTargetResolution = opt.size
-                    currentCaptureResolution = opt.captureSize
-                    currentResolutionLabel = opt.label
-                    saveResolutionState()
-                    viewModel.rebindCamera()
-                    Toast.makeText(this@CameraActivity, "${opt.label} (${opt.mp})", Toast.LENGTH_SHORT).show()
-                    showAspectRatioSubmenu()
-                }
-            }
-            resRow.addView(btn)
-        }
-        scroll.addView(resRow)
-        llBbSubmenu.addView(scroll)
-
-        // 4. Capture mode options (Min latency or Max quality)
-        val captureHeader = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 6.px, 0, 4.px)
-            }
-            text = getString(R.string.bb_capture_mode_header)
-            textSize = 10f
-            setTextColor(Color.parseColor("#BBBBBB"))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        llBbSubmenu.addView(captureHeader)
-
-        val captureModeRow = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(12.px, 2.px, 12.px, 4.px)
-        }
-
-        val currentCaptureMode = viewModel.getPhotoCaptureModePreference()
-        val isMinLatency = currentCaptureMode == ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-        val isMaxQuality = currentCaptureMode == ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-        val isZsl = viewModel.getEnableZslPreference()
-
-        val primaryOptions = listOf(
-            Triple(getString(R.string.bb_min_latency), isMinLatency) {
-                viewModel.setCaptureModePreference(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY, isZsl)
-                viewModel.rebindCamera()
-                Toast.makeText(this@CameraActivity, getString(R.string.bb_toast_min_latency), Toast.LENGTH_SHORT).show()
-                showAspectRatioSubmenu()
-            },
-            Triple(getString(R.string.bb_max_quality), isMaxQuality) {
-                viewModel.setCaptureModePreference(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY, false)
-                viewModel.rebindCamera()
-                Toast.makeText(this@CameraActivity, getString(R.string.bb_toast_max_quality), Toast.LENGTH_SHORT).show()
-                showAspectRatioSubmenu()
-            }
-        )
-
-        for ((label, isSelected, onClick) in primaryOptions) {
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                text = label
-                textSize = 10f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                setPadding(6.px, 2.px, 6.px, 2.px)
-                setOnClickListener { onClick() }
-            }
-            captureModeRow.addView(btn)
-        }
-        llBbSubmenu.addView(captureModeRow)
-
-        // 5. If min latency is selected: show ZSL toggle options!
-        if (isMinLatency) {
-            val zslRow = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                setPadding(12.px, 2.px, 12.px, 6.px)
-            }
-
-            val zslOptions = listOf(
-                Triple(getString(R.string.bb_zsl_enabled), isZsl) {
-                    viewModel.setCaptureModePreference(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY, true)
-                    viewModel.rebindCamera()
-                    Toast.makeText(this@CameraActivity, getString(R.string.bb_toast_zsl_on), Toast.LENGTH_SHORT).show()
-                    showAspectRatioSubmenu()
-                },
-                Triple(getString(R.string.bb_zsl_disabled), !isZsl) {
-                    viewModel.setCaptureModePreference(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY, false)
-                    viewModel.rebindCamera()
-                    Toast.makeText(this@CameraActivity, getString(R.string.bb_toast_zsl_off), Toast.LENGTH_SHORT).show()
-                    showAspectRatioSubmenu()
-                }
-            )
-
-            for ((label, isSelected, onClick) in zslOptions) {
-                val btn = Button(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, 32.px, 1f).apply {
-                        setMargins(4.px, 0, 4.px, 0)
-                    }
-                    text = label
-                    textSize = 9.5f
-                    setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setBackgroundResource(R.drawable.lens_selector_button_background)
-                    backgroundTintList = ColorStateList.valueOf(
-                        if (isSelected) Color.WHITE else Color.parseColor("#22FFFFFF")
-                    )
-                    setPadding(6.px, 2.px, 6.px, 2.px)
-                    setOnClickListener { onClick() }
-                }
-                zslRow.addView(btn)
-            }
-            llBbSubmenu.addView(zslRow)
-        }
-    }
-
-    private fun showHdrSubmenu() {
-        llBbSubmenu.removeAllViews()
-        llBbSubmenu.tag = "hdr"
-        llBbSubmenu.isVisible = true
-        updateOverlaysVisibility()
-
-        val row = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(12.px, 6.px, 12.px, 6.px)
-        }
-
-        val options = listOf(
-            Triple(false, R.drawable.ic_hdr_off_white_24dp, "HDR OFF"),
-            Triple(true, R.drawable.ic_hdr_auto_white_24dp, "HDR AUTO"),
-            Triple(true, R.drawable.ic_hdr_on_white_24dp, "HDR ON")
-        )
-
-        for ((enabled, iconRes, label) in options) {
-            val isSelected = (enabled == isHdrEnabled && (if (enabled) btnBbHdr.tag == label else true))
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(4.px, 0, 4.px, 0)
-                }
-                text = label.replace("HDR ", "")
-                textSize = 10f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                val iconDrawable = getScaledSubmenuDrawable(iconRes, isSelected)
-                setCompoundDrawables(iconDrawable, null, null, null)
-                compoundDrawablePadding = 4.px
-                gravity = Gravity.CENTER
-                setPadding(8.px, 2.px, 8.px, 2.px)
-                setOnClickListener {
-                    isHdrEnabled = enabled
-                    btnBbHdr.tag = label
-                    saveHdrState()
-                    updateManualControls()
-                    btnBbHdr.setImageResource(iconRes)
-                    llBbSubmenu.isVisible = false
-                    updateOverlaysVisibility()
-                    Toast.makeText(
-                        this@CameraActivity,
-                        if (enabled) "$label activat" else "HDR desactivat",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-            row.addView(btn)
-        }
-        llBbSubmenu.addView(row)
-    }
-
-    private fun showGridSubmenu() {
-        llBbSubmenu.removeAllViews()
-        llBbSubmenu.tag = "grid"
-        llBbSubmenu.isVisible = true
-        updateOverlaysVisibility()
-
-        // 1. Grid Options Row
-        val gridRow = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(10.px, 4.px, 10.px, 2.px)
-        }
-
-        val currentGrid = viewModel.gridMode.value
-        val gridOptions = listOf(
-            Triple(GridMode.OFF, R.drawable.ic_grid_3x3_off, "OFF"),
-            Triple(GridMode.ON_3, R.drawable.ic_grid_3x3, "3×3"),
-            Triple(GridMode.ON_4, R.drawable.ic_grid_4x4, "4×4"),
-            Triple(GridMode.ON_GOLDEN_RATIO, R.drawable.ic_grid_goldenratio, "Φ Golden")
-        )
-
-        for ((mode, iconRes, label) in gridOptions) {
-            val isSelected = currentGrid == mode
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 36.px, 1f).apply {
-                    setMargins(3.px, 0, 3.px, 0)
-                }
-                text = label
-                textSize = 9.5f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                val iconDrawable = getScaledSubmenuDrawable(iconRes, isSelected)
-                setCompoundDrawables(iconDrawable, null, null, null)
-                compoundDrawablePadding = 3.px
-                gravity = Gravity.CENTER
-                setPadding(4.px, 2.px, 4.px, 2.px)
-                setOnClickListener {
-                    viewModel.setGridMode(mode)
-                    showGridSubmenu()
-                }
-            }
-            gridRow.addView(btn)
-        }
-        llBbSubmenu.addView(gridRow)
-
-        // 2. Leveler Section Header
-        val levelerHeader = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 6.px, 0, 4.px)
-            }
-            text = getString(R.string.leveler_title).uppercase()
-            textSize = 10f
-            setTextColor(Color.parseColor("#BBBBBB"))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        llBbSubmenu.addView(levelerHeader)
-
-        // 3. Leveler Options Row
-        val levelerRow = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(10.px, 2.px, 10.px, 6.px)
-        }
-
-        val isLevelerOn = viewModel.levelerEnabled.value
-        val offLabel = getString(R.string.bb_zsl_disabled).replace("ZSL: ", "")
-        val onLabel = getString(R.string.bb_zsl_enabled).replace("ZSL: ", "")
-        val levelerOptions = listOf(
-            Pair("${getString(R.string.leveler_title)}: $offLabel", false),
-            Pair("${getString(R.string.leveler_title)}: $onLabel", true)
-        )
-
-        for ((label, enabled) in levelerOptions) {
-            val isSelected = isLevelerOn == enabled
-            val btn = Button(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 32.px, 1f).apply {
-                    setMargins(3.px, 0, 3.px, 0)
-                }
-                text = label
-                textSize = 9.5f
-                setTextColor(if (isSelected) Color.BLACK else Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setBackgroundResource(R.drawable.lens_selector_button_background)
-                backgroundTintList = ColorStateList.valueOf(
-                    if (isSelected) Color.WHITE else Color.parseColor("#33FFFFFF")
-                )
-                val iconDrawable = getScaledSubmenuDrawable(R.drawable.ic_screen_rotation, isSelected)
-                setCompoundDrawables(iconDrawable, null, null, null)
-                compoundDrawablePadding = 3.px
-                gravity = Gravity.CENTER
-                setPadding(4.px, 2.px, 4.px, 2.px)
-                setOnClickListener {
-                    viewModel.setLevelerEnabled(enabled)
-                    showGridSubmenu()
-                }
-            }
-            levelerRow.addView(btn)
-        }
-        llBbSubmenu.addView(levelerRow)
+        // Shomer: the touch submenus are replaced by the soft-key menu (openShomerMenu)
     }
 
     @androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -2641,29 +1964,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         camera2Control.setCaptureRequestOptions(builder.build())
     }
 
-    private fun setupFilterRibbon() {
-        bbFilterItemList.removeAllViews()
-        for (filter in BbFilter.entries) {
-            val itemView = layoutInflater.inflate(R.layout.bb_filter_item, bbFilterItemList, false)
-            val tvTitle = itemView.findViewById<TextView>(R.id.tvFilterTitle)
-            val ivThumbnail = itemView.findViewById<ImageView>(R.id.ivFilterThumbnail)
-            val card = itemView.findViewById<MaterialCardView>(R.id.cardFilterThumbnail)
-
-            tvTitle.setText(filter.titleRes)
-            ivThumbnail.setImageResource(filter.drawableRes)
-
-            val isSelected = filter == currentBbFilter
-            card.strokeWidth = if (isSelected) 3.px else 0
-            card.strokeColor = Color.WHITE
-
-            itemView.setOnClickListener {
-                applyFilter(filter)
-                setupFilterRibbon()
-            }
-            bbFilterItemList.addView(itemView)
-        }
-    }
-
     private fun applyFilter(filter: BbFilter) {
         currentBbFilter = filter
         saveFilterState()
@@ -2673,10 +1973,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
             viewFinder.setRenderEffect(effect)
         }
-        bbFilterButton.setImageResource(
-            if (filter == BbFilter.NONE) R.drawable.ic_filter_off_color_24dp
-            else R.drawable.ic_filter_on_color_24dp
-        )
     }
 
     private fun processSavedPhoto(uri: Uri) {
@@ -2808,10 +2104,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             if (permissionState == PermissionState.GRANTED && !initialized) {
                 // Attach CameraController to PreviewView
                 viewFinder.controller = viewModel.cameraController
-
-                // Attach CameraController to ScreenFlashView
-                screenFlashView.setController(viewModel.cameraController)
-                screenFlashView.setScreenFlashWindow(window)
 
                 if (viewModel.initialCameraMode == CameraMode.VIDEO && !viewModel.isVideoRecordingAvailable()) {
                     // If an app asked for a video we have to bail out
@@ -3020,16 +2312,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 // Set video mirror mode
                 viewModel.cameraController.videoCaptureMirrorMode =
-                    when (cameraConfiguration.videoMirrorMode) {
-                        VideoMirrorMode.OFF -> MirrorMode.MIRROR_MODE_OFF
-                        VideoMirrorMode.ON -> MirrorMode.MIRROR_MODE_ON
-                        VideoMirrorMode.ON_FFC_ONLY -> when (
-                            cameraConfiguration.camera.cameraFacing
-                        ) {
-                            CameraFacing.FRONT -> MirrorMode.MIRROR_MODE_ON
-                            else -> MirrorMode.MIRROR_MODE_OFF
-                        }
-                    }
+                    MirrorMode.MIRROR_MODE_OFF // Shomer: back camera only, never mirror
 
                 CameraController.VIDEO_CAPTURE
             }
@@ -3047,14 +2330,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val cameraSelector = viewModel.getExtensionEnabledCameraSelector(
             cameraConfiguration.camera, cameraConfiguration.extensionMode
         )
-
-        // Workaround: We cannot set flash mode to screen with a non front facing camera.
-        // VM will set the correct value later on
-        if (cameraConfiguration.camera.cameraFacing != CameraFacing.FRONT
-            && viewModel.cameraController.flashMode == FlashMode.SCREEN
-        ) {
-            viewModel.cameraController.flashMode = FlashMode.OFF
-        }
 
         // Bind use cases to camera
         viewModel.cameraController.cameraSelector = cameraSelector
@@ -3492,10 +2767,466 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         viewModel.setCameraMode(target)
     }
 
-    private val shomerModeLeft by lazy { findViewById<TextView>(R.id.shomerModeLeft) }
-    private val shomerModeRight by lazy { findViewById<TextView>(R.id.shomerModeRight) }
-    private val shomerModeCurrent by lazy { findViewById<TextView>(R.id.shomerModeCurrent) }
     private val shomerRecordingTime by lazy { findViewById<TextView>(R.id.shomerRecordingTime) }
+    private val shomerModeStrip by lazy { findViewById<View>(R.id.shomerModeStrip) }
+    private val shomerModeQr by lazy { findViewById<TextView>(R.id.shomerModeQr) }
+    private val shomerModePhoto by lazy { findViewById<TextView>(R.id.shomerModePhoto) }
+    private val shomerModeVideo by lazy { findViewById<TextView>(R.id.shomerModeVideo) }
+    private val shomerSoftLeft by lazy { findViewById<TextView>(R.id.shomerSoftLeft) }
+    private val shomerSoftCenter by lazy { findViewById<TextView>(R.id.shomerSoftCenter) }
+    private val shomerSoftRight by lazy { findViewById<TextView>(R.id.shomerSoftRight) }
+
+    // Shomer: the soft-key menu, when open
+    private var shomerMenu: ShomerListDialog? = null
+
+    // Shomer: OK key-down already handled (countdown cancel / video start-stop); ignore its key-up
+    private var shomerSwallowOkUp = false
+
+    /**
+     * Shomer: refresh the mode strip and the soft-key hints at the bottom of the screen.
+     */
+    private fun updateShomerSoftKeys() {
+        val cameraMode = viewModel.cameraMode.value
+        val cameraState = viewModel.cameraState.value
+        val singleCapture = viewModel.inSingleCaptureMode.value
+
+        listOf(
+            CameraMode.QR to shomerModeQr,
+            CameraMode.PHOTO to shomerModePhoto,
+            CameraMode.VIDEO to shomerModeVideo,
+        ).forEach { (mode, view) ->
+            val isCurrent = mode == cameraMode
+            view.isVisible = isCurrent || !singleCapture
+            view.setTextColor(
+                when {
+                    isCurrent -> Color.WHITE
+                    cameraState != CameraState.IDLE -> Color.parseColor("#44FFFFFF")
+                    else -> Color.parseColor("#99FFFFFF")
+                }
+            )
+            view.setBackgroundColor(
+                if (isCurrent) Color.parseColor("#FF1E88E5") else Color.TRANSPARENT
+            )
+        }
+
+        shomerSoftLeft.setText(R.string.shomer_soft_menu)
+        shomerSoftLeft.alpha = if (cameraState == CameraState.IDLE) 1f else 0.4f
+
+        shomerSoftCenter.text = when (cameraMode) {
+            CameraMode.PHOTO -> when (cameraState) {
+                CameraState.COUNTDOWN -> getString(R.string.shomer_soft_cancel)
+                CameraState.TAKING_PHOTO -> getString(R.string.shomer_soft_wait)
+                else -> getString(R.string.shomer_soft_capture)
+            }
+
+            CameraMode.VIDEO -> when (cameraState) {
+                CameraState.COUNTDOWN -> getString(R.string.shomer_soft_cancel)
+                CameraState.PRE_RECORDING_VIDEO -> getString(R.string.shomer_soft_wait)
+                CameraState.RECORDING_VIDEO,
+                CameraState.RECORDING_VIDEO_PAUSED -> getString(R.string.shomer_soft_stop)
+
+                else -> getString(R.string.shomer_soft_record)
+            }
+
+            CameraMode.QR -> currentLiveQrResult?.let { qrResult ->
+                val hasAction = qrResult.actions.any { it.pendingIntent != null }
+                if (qrResult.copyText != null || !hasAction) {
+                    getString(R.string.shomer_soft_copy)
+                } else {
+                    getString(R.string.shomer_soft_open)
+                }
+            }.orEmpty()
+        }
+
+        shomerSoftRight.text = when {
+            cameraMode != CameraMode.VIDEO -> ""
+            cameraState == CameraState.RECORDING_VIDEO -> getString(R.string.shomer_soft_pause)
+            cameraState == CameraState.RECORDING_VIDEO_PAUSED -> getString(R.string.shomer_soft_resume)
+            else -> ""
+        }
+    }
+
+    /**
+     * Shomer: cancel a running timer countdown (Photo or Video).
+     */
+    private fun cancelShomerCountdown(): Boolean {
+        if (viewModel.cameraState.value != CameraState.COUNTDOWN) return false
+        countDownView.cancelCountDown()
+        viewModel.cameraState.value = CameraState.IDLE
+        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+            startShutterAnimation(ShutterAnimation.VideoEnd)
+        }
+        Toast.makeText(this, R.string.shomer_countdown_cancelled, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    /**
+     * Shomer: OK (or a hardware shutter key) went down.
+     * Countdown: cancel it. Video: start/stop on key-down. Photo/QR act on key-up.
+     */
+    private fun onShomerShutterDown(event: KeyEvent?) {
+        if (event?.repeatCount != 0) return
+        if (cancelShomerCountdown()) {
+            shomerSwallowOkUp = true
+            return
+        }
+        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+            if (viewModel.isShutterButtonEnabled.value) {
+                shutterButton.performClick()
+            }
+            shomerSwallowOkUp = true
+        }
+    }
+
+    private fun onShomerShutterUp(event: KeyEvent?) {
+        if (shomerSwallowOkUp) {
+            shomerSwallowOkUp = false
+            return
+        }
+        if (event?.isCanceled == true) return
+        when (viewModel.cameraMode.value) {
+            CameraMode.QR -> handleQrOk()
+            CameraMode.PHOTO -> if (viewModel.isShutterButtonEnabled.value) {
+                shutterButton.performClick()
+            }
+
+            CameraMode.VIDEO -> {}
+        }
+    }
+
+    /**
+     * Shomer: right soft key. Video while recording: pause / resume. Otherwise nothing.
+     */
+    private fun onShomerSoftRight() {
+        if (viewModel.cameraMode.value != CameraMode.VIDEO) return
+        when (viewModel.cameraState.value) {
+            CameraState.RECORDING_VIDEO,
+            CameraState.RECORDING_VIDEO_PAUSED -> viewModel.onVideoRecordingStateButtonPress()
+
+            else -> {}
+        }
+    }
+
+    private fun onOff(value: Boolean) = getString(
+        if (value) R.string.shomer_value_on else R.string.shomer_value_off
+    )
+
+    private fun timerLabel(timerMode: TimerMode) = getString(
+        when (timerMode) {
+            TimerMode.OFF -> R.string.shomer_value_off
+            TimerMode.ON_3S -> R.string.shomer_value_timer_3
+            TimerMode.ON_10S -> R.string.shomer_value_timer_10
+        }
+    )
+
+    private fun gridLabel(gridMode: GridMode) = getString(
+        when (gridMode) {
+            GridMode.OFF -> R.string.shomer_value_off
+            GridMode.ON_3 -> R.string.shomer_value_grid_3
+            GridMode.ON_4 -> R.string.shomer_value_grid_4
+            GridMode.ON_GOLDEN_RATIO -> R.string.shomer_value_grid_golden
+        }
+    )
+
+    private fun aspectRatioLabel() = when {
+        isSquareMode -> "1:1"
+        is3_2Mode -> "3:2"
+        currentSelectedRatio == AspectRatio.RATIO_16_9 -> "16:9"
+        else -> "4:3"
+    }
+
+    private fun captureModeLabel() = getString(
+        when {
+            viewModel.getPhotoCaptureModePreference() ==
+                    ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY -> R.string.shomer_value_best
+
+            viewModel.getEnableZslPreference() -> R.string.shomer_value_fast_zsl
+            else -> R.string.shomer_value_fast
+        }
+    )
+
+    private fun videoQualityLabel(quality: Quality) = getString(
+        when (quality) {
+            Quality.SD -> R.string.video_quality_sd
+            Quality.HD -> R.string.video_quality_hd
+            Quality.FHD -> R.string.video_quality_fhd
+            Quality.UHD -> R.string.video_quality_uhd
+            else -> R.string.shomer_value_auto
+        }
+    )
+
+    private fun videoDynamicRangeLabel(videoDynamicRange: VideoDynamicRange) = getString(
+        when (videoDynamicRange) {
+            VideoDynamicRange.SDR -> R.string.video_dynamic_range_sdr
+            VideoDynamicRange.HLG_10_BIT -> R.string.video_dynamic_range_hlg_10_bit
+            VideoDynamicRange.HDR10_10_BIT -> R.string.video_dynamic_range_hdr10_10_bit
+            VideoDynamicRange.HDR10_PLUS_10_BIT -> R.string.video_dynamic_range_hdr10_plus_10_bit
+            VideoDynamicRange.DOLBY_VISION_10_BIT -> R.string.video_dynamic_range_dolby_vision_10_bit
+            VideoDynamicRange.DOLBY_VISION_8_BIT -> R.string.video_dynamic_range_dolby_vision_8_bit
+        }
+    )
+
+    /**
+     * Shomer: left soft key / Menu key. One plain list with everything the touch
+     * buttons used to give; it depends on the current mode.
+     */
+    private fun openShomerMenu() {
+        if (shomerMenu?.isShowing == true) return
+        if (viewModel.cameraState.value != CameraState.IDLE) {
+            Toast.makeText(this, R.string.shomer_menu_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialog = ShomerListDialog(
+            this,
+            "${getString(R.string.shomer_menu_title)} · ${shomerModeName(viewModel.cameraMode.value)}",
+        ) { buildShomerMenuItems() }
+        dialog.setOnDismissListener {
+            shomerMenu = null
+            updateShomerSoftKeys()
+        }
+        shomerMenu = dialog
+        dialog.show()
+    }
+
+    private fun buildShomerMenuItems(): List<ShomerListDialog.Item> {
+        val items = mutableListOf<ShomerListDialog.Item>()
+        val cameraMode = viewModel.cameraMode.value
+
+        if (cameraMode == CameraMode.PHOTO || cameraMode == CameraMode.VIDEO) {
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_timer), timerLabel(viewModel.timerMode.value)
+            ) { dialog ->
+                val next = when (viewModel.timerMode.value) {
+                    TimerMode.OFF -> TimerMode.ON_3S
+                    TimerMode.ON_3S -> TimerMode.ON_10S
+                    TimerMode.ON_10S -> TimerMode.OFF
+                }
+                viewModel.setTimerMode(next)
+                refreshShomerMenuSoon(dialog)
+            }
+        }
+
+        if (cameraMode == CameraMode.PHOTO) {
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_aspect_ratio), aspectRatioLabel()
+            ) { dialog ->
+                dialog.push(getString(R.string.shomer_menu_aspect_ratio)) { aspectRatioItems() }
+            }
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_resolution), currentResolutionLabel
+            ) { dialog ->
+                dialog.push(getString(R.string.shomer_menu_resolution)) { resolutionItems() }
+            }
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_capture_mode), captureModeLabel()
+            ) { dialog ->
+                dialog.push(getString(R.string.shomer_menu_capture_mode)) { captureModeItems() }
+            }
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_hdr), onOff(isHdrEnabled)
+            ) { dialog ->
+                isHdrEnabled = !isHdrEnabled
+                btnBbHdr.tag = if (isHdrEnabled) "HDR ON" else "HDR OFF"
+                btnBbHdr.setImageResource(
+                    if (isHdrEnabled) R.drawable.ic_hdr_on_white_24dp
+                    else R.drawable.ic_hdr_off_white_24dp
+                )
+                saveHdrState()
+                updateManualControls()
+                refreshShomerMenuSoon(dialog)
+            }
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_filter), getString(currentBbFilter.titleRes)
+            ) { dialog ->
+                dialog.push(getString(R.string.shomer_menu_filter)) { filterItems() }
+            }
+        }
+
+        if (cameraMode == CameraMode.VIDEO) {
+            val videoConfiguration =
+                viewModel.currentCameraConfiguration as? CameraConfiguration.Video
+            val qualityInfo = videoConfiguration?.let {
+                it.camera.supportedVideoQualities[it.videoQuality]
+            }
+
+            videoConfiguration?.let { configuration ->
+                items += ShomerListDialog.Item(
+                    getString(R.string.shomer_menu_video_quality),
+                    videoQualityLabel(configuration.videoQuality),
+                ) { dialog ->
+                    if (configuration.camera.supportedVideoQualities.size > 1) {
+                        viewModel.cycleVideoQuality()
+                    }
+                    refreshShomerMenuSoon(dialog)
+                }
+
+                items += ShomerListDialog.Item(
+                    getString(R.string.shomer_menu_frame_rate),
+                    configuration.videoFrameRate?.let {
+                        getString(R.string.video_framerate_value, it.value)
+                    } ?: getString(R.string.video_framerate_auto),
+                ) { dialog ->
+                    if ((qualityInfo?.supportedFrameRates?.size ?: 0) > 1) {
+                        viewModel.cycleVideoFrameRate()
+                    }
+                    refreshShomerMenuSoon(dialog)
+                }
+
+                if ((qualityInfo?.supportedDynamicRanges?.size ?: 0) > 1) {
+                    items += ShomerListDialog.Item(
+                        getString(R.string.shomer_menu_dynamic_range),
+                        videoDynamicRangeLabel(configuration.videoDynamicRange),
+                    ) { dialog ->
+                        viewModel.cycleVideoDynamicRange()
+                        refreshShomerMenuSoon(dialog)
+                    }
+                }
+            }
+
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_microphone), onOff(viewModel.videoMicMode.value)
+            ) { dialog ->
+                viewModel.toggleVideoMicrophoneEnabled()
+                refreshShomerMenuSoon(dialog)
+            }
+
+            val stabilizationSupported =
+                (viewModel.currentCamera?.supportedVideoStabilizationModes?.size ?: 0) > 1
+            if (stabilizationSupported) {
+                items += ShomerListDialog.Item(
+                    getString(R.string.shomer_menu_stabilization),
+                    onOff(viewModel.isVideoStabilizationEnabled()),
+                ) { dialog ->
+                    viewModel.setVideoStabilizationEnabled(!viewModel.isVideoStabilizationEnabled())
+                    refreshShomerMenuSoon(dialog)
+                }
+            }
+        }
+
+        if (cameraMode == CameraMode.PHOTO || cameraMode == CameraMode.VIDEO) {
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_grid), gridLabel(viewModel.gridMode.value)
+            ) { dialog ->
+                val next = when (viewModel.gridMode.value) {
+                    GridMode.OFF -> GridMode.ON_3
+                    GridMode.ON_3 -> GridMode.ON_4
+                    GridMode.ON_4 -> GridMode.ON_GOLDEN_RATIO
+                    GridMode.ON_GOLDEN_RATIO -> GridMode.OFF
+                }
+                viewModel.setGridMode(next)
+                refreshShomerMenuSoon(dialog)
+            }
+            items += ShomerListDialog.Item(
+                getString(R.string.shomer_menu_level), onOff(viewModel.levelerEnabled.value)
+            ) { dialog ->
+                viewModel.setLevelerEnabled(!viewModel.levelerEnabled.value)
+                refreshShomerMenuSoon(dialog)
+            }
+        }
+
+        if (!viewModel.inSingleCaptureMode.value) {
+            items += ShomerListDialog.Item(getString(R.string.shomer_menu_gallery)) { dialog ->
+                dialog.dismiss()
+                openGallery()
+            }
+        }
+        items += ShomerListDialog.Item(getString(R.string.shomer_menu_settings)) { dialog ->
+            dialog.dismiss()
+            openSettings()
+        }
+
+        return items
+    }
+
+    /**
+     * Shomer: some values (timer, grid, leveler) reach the view model's flows a moment
+     * later, so redraw now and once more shortly after.
+     */
+    private fun refreshShomerMenuSoon(dialog: ShomerListDialog) {
+        dialog.refresh()
+        handler.postDelayed({ if (dialog.isShowing) dialog.refresh() }, 200)
+    }
+
+    private fun aspectRatioItems(): List<ShomerListDialog.Item> {
+        // label, ratio, square, 3:2
+        val options = listOf(
+            Triple("4:3", AspectRatio.RATIO_4_3, false to false),
+            Triple("16:9", AspectRatio.RATIO_16_9, false to false),
+            Triple("1:1", AspectRatio.RATIO_4_3, true to false),
+            Triple("3:2", AspectRatio.RATIO_4_3, false to true),
+        )
+        return options.map { (label, ratio, flags) ->
+            val (square, threeTwo) = flags
+            ShomerListDialog.Item(label, marked = label == aspectRatioLabel()) { dialog ->
+                currentSelectedRatio = ratio
+                isSquareMode = square
+                is3_2Mode = threeTwo
+                updateViewFinderFraming()
+                btnBbAspectRatio.setImageResource(
+                    when {
+                        square -> R.drawable.ic_ratio_square_white_24dp
+                        threeTwo -> R.drawable.ic_ratio_3_2_white_24dp
+                        ratio == AspectRatio.RATIO_16_9 -> R.drawable.ic_ratio_16_9_white_24dp
+                        else -> R.drawable.ic_ratio_4_3_white_24dp
+                    }
+                )
+                saveAspectRatioState()
+
+                val resList = getAvailableResolutions(ratio, square, threeTwo)
+                (resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull())?.let {
+                    currentTargetResolution = it.size
+                    currentCaptureResolution = it.captureSize
+                    currentResolutionLabel = it.label
+                    saveResolutionState()
+                }
+
+                viewModel.setPhotoAspectRatio(if (square || threeTwo) AspectRatio.RATIO_4_3 else ratio)
+                viewModel.rebindCamera()
+                dialog.pop()
+            }
+        }
+    }
+
+    private fun resolutionItems(): List<ShomerListDialog.Item> {
+        val resList = getAvailableResolutions(currentSelectedRatio, isSquareMode, is3_2Mode)
+        val selected = resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull()
+        return resList.map { option ->
+            ShomerListDialog.Item(option.label, option.mp, marked = option == selected) { dialog ->
+                currentTargetResolution = option.size
+                currentCaptureResolution = option.captureSize
+                currentResolutionLabel = option.label
+                saveResolutionState()
+                viewModel.rebindCamera()
+                dialog.pop()
+            }
+        }
+    }
+
+    private fun captureModeItems(): List<ShomerListDialog.Item> {
+        val current = captureModeLabel()
+        val options = buildList {
+            add(R.string.shomer_value_fast to (ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY to false))
+            if (viewModel.currentCamera?.supportsZsl == true || viewModel.getEnableZslPreference()) {
+                add(R.string.shomer_value_fast_zsl to (ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY to true))
+            }
+            add(R.string.shomer_value_best to (ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY to false))
+        }
+        return options.map { (labelRes, setting) ->
+            val label = getString(labelRes)
+            ShomerListDialog.Item(label, marked = label == current) { dialog ->
+                // The view model rebinds the camera when this preference changes
+                viewModel.setCaptureModePreference(setting.first, setting.second)
+                dialog.pop()
+            }
+        }
+    }
+
+    private fun filterItems() = BbFilter.entries.map { filter ->
+        ShomerListDialog.Item(getString(filter.titleRes), marked = filter == currentBbFilter) { dialog ->
+            applyFilter(filter)
+            dialog.pop()
+        }
+    }
 
     private fun shomerModeName(cameraMode: CameraMode) = getString(
         when (cameraMode) {
@@ -3504,20 +3235,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             CameraMode.VIDEO -> R.string.shomer_mode_video
         }
     )
-
-    /**
-     * Shomer: show which mode D-pad left/right goes to, and the current mode in QR mode.
-     */
-    private fun updateShomerModeLabels(cameraMode: CameraMode) {
-        val index = SHOMER_MODE_ORDER.indexOf(cameraMode)
-        val canSwitch = !viewModel.inSingleCaptureMode.value
-        val left = SHOMER_MODE_ORDER.getOrNull(index - 1)?.takeIf { canSwitch && index >= 0 }
-        val right = SHOMER_MODE_ORDER.getOrNull(index + 1)?.takeIf { canSwitch && index >= 0 }
-        shomerModeLeft.text = left?.let { "\u2039 ${shomerModeName(it)}" }.orEmpty()
-        shomerModeRight.text = right?.let { "${shomerModeName(it)} \u203A" }.orEmpty()
-        shomerModeCurrent.text = shomerModeName(cameraMode)
-        shomerModeCurrent.isVisible = cameraMode == CameraMode.QR
-    }
 
     /**
      * Shomer: OK in QR mode acts on the code in view.
@@ -3564,13 +3281,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return true
         }
 
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU ||
+            keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
+        ) {
+            // Shomer: soft keys act on key-up
+            return true
+        }
+
         if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
-            if (viewModel.cameraMode.value == CameraMode.VIDEO
-                && viewModel.isShutterButtonEnabled.value
-                && event?.repeatCount == 0
-            ) {
-                shutterButton.performClick()
-            }
+            onShomerShutterDown(event)
             return true
         }
 
@@ -3602,12 +3321,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             when (gestureAction) {
                 GestureAction.SHUTTER -> {
-                    if (viewModel.cameraMode.value == CameraMode.VIDEO
-                        && viewModel.isShutterButtonEnabled.value
-                        && event?.repeatCount == 0
-                    ) {
-                        shutterButton.performClick()
-                    }
+                    onShomerShutterDown(event)
                     true
                 }
 
@@ -3663,16 +3377,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return true
         }
 
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event?.isCanceled != true) {
+                openShomerMenu()
+            }
+            return true
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
+            if (event?.isCanceled != true) {
+                onShomerSoftRight()
+            }
+            return true
+        }
+
         if (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
-            if (viewModel.cameraMode.value == CameraMode.QR) {
-                if (event?.isCanceled != true) {
-                    handleQrOk()
-                }
-                return true
-            }
-            if (viewModel.isShutterButtonEnabled.value) {
-                shutterButton.performClick()
-            }
+            onShomerShutterUp(event)
             return true
         }
 
@@ -3689,9 +3409,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             when (gestureAction) {
                 GestureAction.SHUTTER -> {
-                    if (viewModel.isShutterButtonEnabled.value) {
-                        shutterButton.performClick()
-                    }
+                    onShomerShutterUp(event)
                     true
                 }
 
@@ -3756,6 +3474,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_SOFT_LEFT,
+            KeyEvent.KEYCODE_SOFT_RIGHT,
+            KeyEvent.KEYCODE_MENU,
         )
     }
 }

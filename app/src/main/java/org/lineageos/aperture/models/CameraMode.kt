@@ -8,26 +8,8 @@ package org.lineageos.aperture.models
 enum class CameraMode(
     val supportedFlashModes: Set<FlashMode>,
 ) {
-    PHOTO(
-        setOf(
-            FlashMode.OFF,
-            FlashMode.AUTO,
-            FlashMode.ON,
-            FlashMode.SCREEN,
-        ),
-    ),
-    VIDEO(
-        setOf(
-            FlashMode.OFF,
-            FlashMode.ON,
-            FlashMode.TORCH,
-        ),
-    ),
-    QR(
-        setOf(
-            FlashMode.OFF,
-            FlashMode.ON,
-            FlashMode.TORCH,
-        ),
-    ),
+    // Shomer: flash removed entirely, every mode is flash OFF only.
+    PHOTO(setOf(FlashMode.OFF)),
+    VIDEO(setOf(FlashMode.OFF)),
+    QR(setOf(FlashMode.OFF)),
 }

@@ -285,19 +285,7 @@ class Camera private constructor(
      * The supported flash modes of this camera.
      * Keep in mind that support also depends on the camera mode used.
      */
-    val supportedFlashModes = buildSet {
-        add(FlashMode.OFF)
-
-        if (cameraInfo.hasFlashUnit()) {
-            add(FlashMode.AUTO)
-            add(FlashMode.ON)
-            add(FlashMode.TORCH)
-        }
-
-        if (cameraFacing == CameraFacing.FRONT) {
-            add(FlashMode.SCREEN)
-        }
-    }
+    val supportedFlashModes: Set<FlashMode> = setOf(FlashMode.OFF) // Shomer: no flash
 
     override fun equals(other: Any?) = this::class.safeCast(other)?.let {
         this.cameraId == it.cameraId

@@ -22,16 +22,12 @@ var CameraController.flashMode: FlashMode
             else -> throw Exception("Invalid flash mode")
         }
     }
+    @Suppress("UNUSED_PARAMETER")
     set(value) {
-        enableTorch(value == FlashMode.TORCH || value == FlashMode.ON)
-
-        imageCaptureFlashMode = when (value) {
-            FlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
-            FlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
-            FlashMode.ON -> ImageCapture.FLASH_MODE_OFF
-            FlashMode.TORCH -> ImageCapture.FLASH_MODE_OFF
-            FlashMode.SCREEN -> ImageCapture.FLASH_MODE_SCREEN
-        }
+        // Shomer: the flash is removed entirely. Whatever is asked, keep the torch off and
+        // never fire the flash.
+        enableTorch(false)
+        imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
     }
 
 val CameraController.camera2CameraControl: Camera2CameraControl?
