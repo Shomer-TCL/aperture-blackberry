@@ -27,7 +27,7 @@
         app:layout_constraintTop_toTopOf="parent"
         app:scaleType="fitCenter" />
 
-    <org.lineageos.aperture.ui.views.PreviewBlurView
+    <com.shomer.camera.ui.views.PreviewBlurView
         android:id="@+id/previewBlurView"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -51,7 +51,7 @@
         app:layout_constraintTop_toTopOf="@+id/viewFinder"
         tools:ignore="ContentDescription" />
 
-    <org.lineageos.aperture.ui.views.GridView
+    <com.shomer.camera.ui.views.GridView
         android:id="@+id/gridView"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -60,7 +60,7 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.LevelerView
+    <com.shomer.camera.ui.views.LevelerView
         android:id="@+id/levelerView"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -69,7 +69,7 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.IslandView
+    <com.shomer.camera.ui.views.IslandView
         android:id="@+id/islandView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -98,7 +98,7 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.CountDownView
+    <com.shomer.camera.ui.views.CountDownView
         android:id="@+id/countDownView"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -108,7 +108,7 @@
         app:layout_constraintStart_toStartOf="@+id/viewFinder"
         app:layout_constraintTop_toTopOf="@+id/viewFinder" />
 
-    <org.lineageos.aperture.ui.views.VerticalSlider
+    <com.shomer.camera.ui.views.VerticalSlider
         android:id="@+id/zoomLevel"
         android:layout_width="44dp"
         android:layout_height="220dp"
@@ -126,7 +126,7 @@
         app:trackColorGradientEnd="#242424"
         app:trackColorGradientStart="#8d9299" />
 
-    <org.lineageos.aperture.ui.views.VerticalSlider
+    <com.shomer.camera.ui.views.VerticalSlider
         android:id="@+id/exposureLevel"
         android:layout_width="44dp"
         android:layout_height="220dp"
@@ -269,7 +269,7 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Hidden dummy cameraModeSelectorLayout for compatibility -->
-    <org.lineageos.aperture.ui.views.CameraModeSelectorLayout
+    <com.shomer.camera.ui.views.CameraModeSelectorLayout
         android:id="@+id/cameraModeSelectorLayout"
         android:layout_width="0dp"
         android:layout_height="0dp"
@@ -301,7 +301,7 @@
         app:layout_constraintStart_toStartOf="parent" />
 
     <!-- Aperture Material 3 Lens / Zoom Pill Selector (Centered right above bottom deck) -->
-    <org.lineageos.aperture.ui.views.LensSelectorLayout
+    <com.shomer.camera.ui.views.LensSelectorLayout
         android:id="@+id/lensSelectorLayout"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

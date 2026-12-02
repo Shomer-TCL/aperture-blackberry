@@ -45,7 +45,7 @@
             app:title="@string/split_touch_scroll_title" />
 
         <Preference
-            app:fragment="org.lineageos.aperture.SettingsActivity$GesturesSettingsFragment"
+            app:fragment="com.shomer.camera.SettingsActivity$GesturesSettingsFragment"
             app:icon="@drawable/ic_touch_app"
             app:title="@string/gestures_title" />
 
@@ -149,7 +149,7 @@
         app:title="@string/advanced_header">
 
         <Preference
-            app:fragment="org.lineageos.aperture.SettingsActivity$ProcessingSettingsFragment"
+            app:fragment="com.shomer.camera.SettingsActivity$ProcessingSettingsFragment"
             app:icon="@drawable/ic_tune"
             app:title="@string/processing_title" />
 

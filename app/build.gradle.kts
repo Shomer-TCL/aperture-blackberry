@@ -14,7 +14,7 @@ plugins {
 }
 
 android {
-    namespace = "org.lineageos.aperture"
+    namespace = "com.shomer.camera"
     compileSdk = 36
 
     signingConfigs {
@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.lineageos.aperture.blackberry"
+        applicationId = "com.shomer.camera"
         minSdk = 26
         targetSdk = 36
         versionCode = 10
