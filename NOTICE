@@ -1,0 +1,30 @@
+Shomer Camera (com.shomer.camera)
+
+This is a modified version of Aperture - BlackBerry Edition
+(https://github.com/nozerorma/aperture-blackberry), which is based on
+LineageOS Aperture (https://github.com/LineageOS/android_packages_apps_Aperture).
+Modified by Shomer in 2026 for the Shomer ROM on the TCL Flip 2 (key-only
+camera screen, soft-key menu, flash and front camera removed, update checker
+and Internet permission removed, package renamed to com.shomer.camera).
+
+Copyright The LineageOS Project, and the authors of Aperture - BlackBerry
+Edition. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material bundled in this repository:
+
+- Prebuilt libraries in app/libs (used by the Android.bp / Soong build), each
+  with its own .license file:
+  - AndroidX CameraX, Media3, core-backported-fixes - The Android Open Source
+    Project - Apache-2.0 (camera-core: Apache-2.0 AND BSD-3-Clause)
+  - ZXing core - ZXing Authors - Apache-2.0
+  - zxing-cpp Android - zxing-cpp community - Apache-2.0
+  - Coil - Coil Contributors - Apache-2.0
+  - Dagger - Google, Inc. - Apache-2.0
+  - Okio - Square, Inc. - Apache-2.0
+  - Jakarta Inject API - Eclipse Foundation - Apache-2.0
+  - kotlinx atomicfu - JetBrains - Apache-2.0
+  - JSpecify - Apache-2.0
+- app/src/main/res/drawable/ic_dolby.xml - Dolby Laboratories Inc. - CC-PDDC
+- gradle/wrapper - Gradle, Inc. - Apache-2.0
+
+License texts are in LICENSES/.
