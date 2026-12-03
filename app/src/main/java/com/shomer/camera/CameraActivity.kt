@@ -2524,6 +2524,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         runOnUiThread {
             capturePreviewLayout.updateSource(uri, mediaType)
             capturePreviewLayout.isVisible = true
+            capturePreviewLayout.focusConfirm()
         }
     }
 
@@ -2531,6 +2532,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         runOnUiThread {
             capturePreviewLayout.updateSource(photoInputStream)
             capturePreviewLayout.isVisible = true
+            capturePreviewLayout.focusConfirm()
         }
     }
 

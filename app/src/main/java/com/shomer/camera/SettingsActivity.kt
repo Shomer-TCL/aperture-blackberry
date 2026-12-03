@@ -9,6 +9,7 @@ import android.hardware.input.InputManager
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
@@ -34,6 +35,7 @@ import androidx.preference.SwitchPreference
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.launch
+import com.shomer.camera.dpad.Dpad
 import com.shomer.camera.ext.setOffset
 import com.shomer.camera.models.HardwareKey
 import com.shomer.camera.models.Permission
@@ -71,6 +73,17 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
             setDisplayHomeAsUpEnabled(true)
             setDisplayShowHomeEnabled(true)
         }
+    }
+
+    /**
+     * Shomer: one row per Up/Down in the settings lists (see [Dpad.stepList]); everything else
+     * (soft keys, Back, OK) as before.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (Dpad.stepList(currentFocus, event)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {

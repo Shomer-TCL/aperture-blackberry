@@ -66,6 +66,13 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         }
     }
 
+    /**
+     * Shomer: with no touch screen, start on Confirm so OK keeps the capture; Left goes to Cancel.
+     */
+    internal fun focusConfirm() {
+        confirmButton.requestFocus()
+    }
+
     internal fun updateSource(uri: Uri, mediaType: MediaType) {
         this.uri = uri
         this.photoInputStream = null
