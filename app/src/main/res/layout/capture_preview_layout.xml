@@ -7,45 +7,55 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@color/shomer_bg">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- Shomer: a soft-key bar instead of two big touch buttons. Left soft key = Retake,
+         OK = Use. The two buttons stay (hidden) so the click handlers keep one code path. -->
+    <LinearLayout
         android:id="@+id/buttonsLayout"
         android:layout_width="0dp"
-        android:layout_height="96dp"
+        android:layout_height="26dp"
+        android:background="@color/shomer_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <ImageButton
-            android:id="@+id/confirmButton"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:background="?android:selectableItemBackgroundBorderless"
-            android:contentDescription="@string/confirm_button_description"
-            android:src="@drawable/ic_check"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintHorizontal_bias="0.5"
-            app:layout_constraintStart_toEndOf="@+id/cancelButton"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="@android:color/white" />
+        <TextView
+            android:id="@+id/previewSoftLeft"
+            style="@style/ShomerSoftKey"
+            android:gravity="start|center_vertical"
+            android:text="@string/shomer_soft_retake" />
+
+        <TextView
+            android:id="@+id/previewSoftCenter"
+            style="@style/ShomerSoftKey"
+            android:gravity="center"
+            android:text="@string/shomer_soft_use" />
+
+        <TextView
+            android:id="@+id/previewSoftRight"
+            style="@style/ShomerSoftKey"
+            android:gravity="end|center_vertical" />
 
         <ImageButton
             android:id="@+id/cancelButton"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:background="?android:selectableItemBackgroundBorderless"
             android:contentDescription="@string/cancel_button_description"
-            android:src="@drawable/ic_close"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/confirmButton"
-            app:layout_constraintHorizontal_bias="0.5"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="@android:color/white"/>
+            android:focusable="false"
+            android:visibility="gone" />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        <ImageButton
+            android:id="@+id/confirmButton"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="@string/confirm_button_description"
+            android:focusable="false"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="0dp"
@@ -71,6 +81,8 @@
             android:id="@+id/videoView"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:focusable="false"
+            app:use_controller="false"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"

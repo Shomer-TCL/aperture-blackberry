@@ -17,4 +17,5 @@
     android:typeface="normal"
     app:cornerRadius="8dp"
     app:strokeColor="?attr/colorOnSurfaceVariant"
+    android:foreground="@drawable/shomer_focus_ring"
     app:strokeWidth="1dp" />

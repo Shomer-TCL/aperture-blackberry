@@ -13,6 +13,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.text.method.LinkMovementMethod
+import android.view.KeyEvent
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
@@ -20,6 +21,7 @@ import android.widget.Toast
 import androidx.cardview.widget.CardView
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.shomer.camera.R
@@ -144,6 +146,30 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
         }
 
         actionsRecyclerView.adapter = actionsAdapter
+
+        // Shomer: open full height (no half-shown sheet on 240x320) and drive it by keys:
+        // left soft key closes, right soft key copies, OK acts on the focused item.
+        behavior.skipCollapsed = true
+        behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        setOnKeyListener { _, keyCode, event ->
+            when (keyCode) {
+                KeyEvent.KEYCODE_SOFT_LEFT -> {
+                    if (event.action == KeyEvent.ACTION_UP) dismiss()
+                    true
+                }
+
+                KeyEvent.KEYCODE_SOFT_RIGHT -> {
+                    if (event.action == KeyEvent.ACTION_UP) {
+                        copyImageButton.performClick()
+                        Toast.makeText(context, R.string.shomer_qr_copied, Toast.LENGTH_SHORT)
+                            .show()
+                    }
+                    true
+                }
+
+                else -> false
+            }
+        }
     }
 
     fun setQrResult(qrResult: QrResult) {
@@ -174,7 +200,11 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
 
         actionsAdapter.submitList(qrResult.actions.drop(1))
 
+        // Shomer: links open from the card, so the text itself is not a D-pad stop
+        dataTextView.isFocusable = false
+
         // Show the dialog
         show()
+        cardView.requestFocus()
     }
 }

@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.AttributeSet
 import android.util.Log
+import android.view.KeyEvent
 import android.widget.ImageButton
 import android.widget.ImageView
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -64,13 +65,48 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             stopPreview()
             onChoiceCallback(uri ?: photoInputStream)
         }
+        // ImageButton makes itself focusable in its constructor, over the XML;
+        // the soft keys drive these, so they must never be D-pad stops.
+        cancelButton.isFocusable = false
+        confirmButton.isFocusable = false
     }
 
     /**
-     * Shomer: with no touch screen, start on Confirm so OK keeps the capture; Left goes to Cancel.
+     * Shomer: nothing on this screen takes focus; the soft-key bar drives it. Kept so the
+     * caller does not change.
      */
     internal fun focusConfirm() {
-        confirmButton.requestFocus()
+        requestFocus()
+    }
+
+    // Shomer: the key-down that started an action, so its key-up is not taken twice.
+    private var shomerDownKey = 0
+
+    /**
+     * Shomer: left soft key = Retake, OK (or the right soft key) = Use. Fires on key-up so the
+     * camera screen behind never sees a stray key-up. Back is left to the activity (leave).
+     */
+    internal fun handleShomerKey(event: KeyEvent): Boolean {
+        val action = when (event.keyCode) {
+            KeyEvent.KEYCODE_SOFT_LEFT -> cancelButton
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_SOFT_RIGHT -> confirmButton
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+            else -> return false
+        }
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) shomerDownKey = event.keyCode
+            KeyEvent.ACTION_UP -> if (shomerDownKey == event.keyCode) {
+                shomerDownKey = 0
+                action.performClick()
+            }
+        }
+        return true
     }
 
     internal fun updateSource(uri: Uri, mediaType: MediaType) {

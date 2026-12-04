@@ -11,7 +11,7 @@
     android:id="@+id/bbBottomDeck"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#CC000000"
+    android:background="@color/bb_deck_background"
     android:orientation="vertical">
 
     <!-- Hidden: gallery thumbnail (code keeps its last-photo uri) and the shutter, which
@@ -101,7 +101,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="26dp"
-        android:background="#FF000000"
+        android:background="@color/shomer_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="6dp">

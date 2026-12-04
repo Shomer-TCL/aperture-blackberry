@@ -22,7 +22,7 @@
         <com.google.android.material.appbar.CollapsingToolbarLayout
             style="?attr/collapsingToolbarLayoutLargeStyle"
             android:layout_width="match_parent"
-            android:layout_height="?actionBarSize"
+            android:layout_height="40dp"
             app:expandedTitleMarginBottom="0dp"
             app:expandedTitleMarginStart="16dp"
             app:expandedTitleTextAppearance="?attr/textAppearanceTitleLarge"
@@ -33,9 +33,9 @@
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
-                android:layout_height="?actionBarSize"
+                android:layout_height="40dp"
                 android:elevation="0dp"
-                app:titleTextAppearance="?attr/textAppearanceTitleLarge"
+                app:titleTextAppearance="?attr/textAppearanceTitleMedium"
                 app:layout_collapseMode="pin" />
 
         </com.google.android.material.appbar.CollapsingToolbarLayout>
@@ -46,6 +46,33 @@
         android:id="@+id/settings"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginBottom="26dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
+
+    <!-- Shomer: soft-key labels. Left soft key = Back, OK = Select. -->
+    <LinearLayout
+        android:id="@+id/settingsSoftBar"
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:layout_gravity="bottom"
+        android:background="@color/shomer_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="start|center_vertical"
+            android:text="@string/shomer_soft_back" />
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="center"
+            android:text="@string/shomer_soft_select" />
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="end|center_vertical" />
+    </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

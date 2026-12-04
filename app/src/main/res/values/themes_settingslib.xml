@@ -5,11 +5,21 @@
 -->
 <resources>
     <!-- Settings activity theme. -->
-    <style name="Theme.SettingsLib" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:listPreferredItemPaddingLeft">16dp</item>
-        <item name="android:listPreferredItemPaddingStart">16dp</item>
-        <item name="android:listPreferredItemPaddingRight">16dp</item>
-        <item name="android:listPreferredItemPaddingEnd">16dp</item>
+    <style name="Theme.SettingsLib" parent="Theme.Material3.Dark.NoActionBar">
+        <!-- Shomer modern-1 palette (dark, accent #3D8BFF) and tighter 240px padding -->
+        <item name="android:colorBackground">@color/shomer_bg</item>
+        <item name="android:windowBackground">@color/shomer_bg</item>
+        <item name="colorSurface">@color/shomer_bg</item>
+        <item name="colorOnSurface">@color/shomer_fg</item>
+        <item name="colorOnSurfaceVariant">@color/shomer_dim</item>
+        <item name="colorPrimary">@color/shomer_accent</item>
+        <item name="colorSecondary">@color/shomer_accent</item>
+        <item name="colorAccent">@color/shomer_accent</item>
+        <item name="android:statusBarColor">@color/shomer_bg</item>
+        <item name="android:listPreferredItemPaddingLeft">8dp</item>
+        <item name="android:listPreferredItemPaddingStart">8dp</item>
+        <item name="android:listPreferredItemPaddingRight">8dp</item>
+        <item name="android:listPreferredItemPaddingEnd">8dp</item>
         <item name="alertDialogTheme">@style/Theme.SettingsLib.AlertDialog</item>
         <item name="materialAlertDialogTheme">@style/Theme.SettingsLib.AlertDialog</item>
         <item name="preferenceTheme">@style/Theme.SettingsLib.PreferenceTheme</item>
@@ -25,10 +35,10 @@
     <style name="Theme.SettingsLib.PreferenceTheme" parent="PreferenceThemeOverlay">
         <item name="android:divider">@android:color/transparent</item>
         <item name="android:dividerHeight">0dp</item>
-        <item name="android:listPreferredItemPaddingLeft">16dp</item>
-        <item name="android:listPreferredItemPaddingStart">16dp</item>
-        <item name="android:listPreferredItemPaddingRight">16dp</item>
-        <item name="android:listPreferredItemPaddingEnd">16dp</item>
+        <item name="android:listPreferredItemPaddingLeft">8dp</item>
+        <item name="android:listPreferredItemPaddingStart">8dp</item>
+        <item name="android:listPreferredItemPaddingRight">8dp</item>
+        <item name="android:listPreferredItemPaddingEnd">8dp</item>
         <item name="android:tint">?attr/colorOnSurface</item>
         <item name="preferenceCategoryStyle">@style/Theme.SettingsLib.PreferenceCategory</item>
         <item name="switchPreferenceCompatStyle">@style/Theme.SettingsLib.SwitchPreferenceCompat</item>
