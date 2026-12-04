@@ -30,7 +30,8 @@
         android:layout_height="72dp"
         android:layout_marginTop="12dp"
         android:clickable="true"
-        android:foreground="?attr/selectableItemBackground"
+        android:focusable="true"
+        android:foreground="@drawable/shomer_focus_ring"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHighest"
         app:cardCornerRadius="12dp"
         app:cardElevation="0dp"
@@ -107,6 +108,7 @@
                 android:layout_marginEnd="16dp"
                 android:layout_marginBottom="16dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:foreground="@drawable/shomer_focus_ring"
                 android:contentDescription="@string/qr_share_description"
                 android:padding="5dp"
                 android:src="@drawable/ic_share"
@@ -123,6 +125,7 @@
                 android:layout_marginEnd="16dp"
                 android:layout_marginBottom="16dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:focusable="false"
                 android:contentDescription="@string/qr_copy_description"
                 android:padding="5dp"
                 android:src="@drawable/ic_content_copy"
@@ -145,5 +148,33 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/cardView" />
+
+    <!-- Shomer: soft-key labels. Left = Close, OK = the focused item, right = Copy. -->
+    <LinearLayout
+        android:id="@+id/qrSoftBar"
+        android:layout_width="0dp"
+        android:layout_height="26dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/actionsRecyclerView">
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="start|center_vertical"
+            android:text="@string/shomer_soft_close" />
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="center"
+            android:text="@string/shomer_soft_select" />
+
+        <TextView
+            style="@style/ShomerSoftKey"
+            android:gravity="end|center_vertical"
+            android:text="@string/shomer_soft_copy" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,141 @@
+package com.shomer.camera
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.shomer.camera.ui.dialogs.LocationPermissionsDialog
+import com.shomer.camera.ui.dialogs.ShomerListDialog
+import com.shomer.camera.ui.views.CapturePreviewLayout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+
+/**
+ * Flip-phone checks for the TCL Flip 2 (240x320, D-pad + two soft keys, Android 11).
+ * Also writes 240x320 pictures to SHOTS_DIR (system property shots.dir) when set.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], qualifiers = "w240dp-h320dp-mdpi")
+class FlipUiTest {
+
+    private fun activity(): Activity =
+        Robolectric.buildActivity(Activity::class.java).setup().get().apply {
+            setTheme(R.style.Theme_Aperture)
+        }
+
+    private fun shot(view: View, name: String) {
+        val dir = System.getProperty("shots.dir") ?: return
+        val w = 240
+        val h = 320
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        view.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun key(code: Int, action: Int) = KeyEvent(action, code)
+
+    @Test
+    fun listDialogMovesAndPicksWithDpadAndSoftKeys() {
+        val a = activity()
+        var picked = ""
+        val dialog = ShomerListDialog(a, "Settings") {
+            listOf("Timer", "Grid", "Flash", "Resolution").map { label ->
+                ShomerListDialog.Item(label, value = "Off") { picked = label }
+            }
+        }
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+        val decor = dialog.window!!.decorView
+        // Down twice, then OK: the third item is picked
+        for (k in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            decor.dispatchKeyEvent(key(k, KeyEvent.ACTION_DOWN))
+            decor.dispatchKeyEvent(key(k, KeyEvent.ACTION_UP))
+        }
+        shot(decor, "list-dialog")
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN))
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP))
+        assertEquals("Flash", picked)
+        // Left soft key closes the root list
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        ShadowLooper.idleMainLooper()
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun bottomDeckShowsSoftKeyBar() {
+        val a = activity()
+        val root = FrameLayout(a)
+        val deck = LayoutInflater.from(a).inflate(R.layout.bb_bottom_deck, root, false)
+        root.addView(deck, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
+        a.setContentView(root)
+        shot(root, "bottom-deck")
+        assertTrue(deck.findViewById<View>(R.id.shomerSoftLeft).isShown)
+        assertTrue(deck.findViewById<View>(R.id.shomerSoftRight).isShown)
+    }
+
+    @Test
+    fun capturePreviewHasSoftBarAndNoFocusStops() {
+        val a = activity()
+        val v = LayoutInflater.from(a).inflate(R.layout.capture_preview_layout, null) as CapturePreviewLayout
+        a.setContentView(v)
+        shot(v, "capture-preview")
+        assertEquals(a.getString(R.string.shomer_soft_retake),
+            v.findViewById<TextView>(R.id.previewSoftLeft).text.toString())
+        assertEquals(a.getString(R.string.shomer_soft_use),
+            v.findViewById<TextView>(R.id.previewSoftCenter).text.toString())
+        assertFalse(v.findViewById<View>(R.id.cancelButton).isFocusable)
+        assertFalse(v.findViewById<View>(R.id.confirmButton).isFocusable)
+        // D-pad moves are swallowed (nothing to wander to); other keys pass through
+        assertTrue(v.handleShomerKey(key(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.ACTION_DOWN)))
+        assertFalse(v.handleShomerKey(key(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN)))
+    }
+
+    @Test
+    fun locationDialogFitsAndTakesSoftKeys() {
+        val a = activity()
+        val d = LocationPermissionsDialog(a)
+        d.show()
+        ShadowLooper.idleMainLooper()
+        val decor = d.window!!.decorView
+        shot(decor, "location-dialog")
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        ShadowLooper.idleMainLooper()
+        assertFalse(ShadowDialog.getLatestDialog().isShowing)
+    }
+
+    @Test
+    fun settingsScreenHasSoftBarAndBackOnLeftSoftKey() {
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val a = c.get()
+        ShadowLooper.idleMainLooper()
+        val bar = a.findViewById<View>(R.id.settingsSoftBar)
+        assertTrue(bar.isShown)
+        shot(a.window.decorView, "settings")
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        assertTrue(a.isFinishing)
+    }
+}

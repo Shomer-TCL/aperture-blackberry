@@ -2747,6 +2747,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * instead of moving a focus highlight between on-screen views.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Shomer: the "use this shot?" screen (other apps asking for a photo) is driven by
+        // the soft keys and OK, not by moving focus between its two buttons.
+        if (capturePreviewLayout.isVisible && capturePreviewLayout.handleShomerKey(event)) {
+            return true
+        }
         if (!capturePreviewLayout.isVisible && event.keyCode in SHOMER_CAMERA_KEYS) {
             return when (event.action) {
                 KeyEvent.ACTION_DOWN -> onKeyDown(event.keyCode, event)
@@ -2807,7 +2812,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
             )
             view.setBackgroundColor(
-                if (isCurrent) Color.parseColor("#FF1E88E5") else Color.TRANSPARENT
+                if (isCurrent) getColor(R.color.shomer_accent) else Color.TRANSPARENT
             )
         }
 

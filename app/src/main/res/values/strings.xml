@@ -336,6 +336,8 @@
     <string name="shomer_soft_select">Select</string>
     <string name="shomer_soft_back">Back</string>
     <string name="shomer_soft_close">Close</string>
+    <string name="shomer_soft_retake">Retake</string>
+    <string name="shomer_soft_use">Use</string>
     <string name="shomer_menu_title">Menu</string>
     <string name="shomer_menu_timer">Timer</string>
     <string name="shomer_menu_aspect_ratio">Aspect ratio</string>

@@ -7,8 +7,8 @@ package com.shomer.camera.ui.dialogs
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
@@ -65,16 +65,16 @@ class ShomerListDialog(
     init {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(context.getColor(R.color.shomer_bg))
         }
 
         titleView = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(context.getColor(R.color.shomer_fg))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
-            setBackgroundColor(Color.parseColor("#FF222222"))
+            setBackgroundColor(context.getColor(R.color.shomer_surface))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -96,7 +96,7 @@ class ShomerListDialog(
 
         val softBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#FF222222"))
+            setBackgroundColor(context.getColor(R.color.shomer_surface))
             setPadding(dp(6), 0, dp(6), 0)
         }
         softLeftView = softKeyText(Gravity.START or Gravity.CENTER_VERTICAL)
@@ -166,7 +166,7 @@ class ShomerListDialog(
             rows.add(row)
             listLayout.addView(row)
             listLayout.addView(View(context).apply {
-                setBackgroundColor(Color.parseColor("#FF333333"))
+                setBackgroundColor(context.getColor(R.color.shomer_surface))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         }
         updateHighlight()
@@ -183,7 +183,7 @@ class ShomerListDialog(
 
         addView(TextView(context).apply {
             text = if (item.marked) "● ${item.label}" else item.label
-            setTextColor(Color.WHITE)
+            setTextColor(context.getColor(R.color.shomer_fg))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -192,7 +192,7 @@ class ShomerListDialog(
         item.value?.let { value ->
             addView(TextView(context).apply {
                 text = value
-                setTextColor(Color.parseColor("#FF90CAF9"))
+                setTextColor(context.getColor(R.color.shomer_dim))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 maxLines = 1
                 maxWidth = dp(104)
@@ -207,9 +207,8 @@ class ShomerListDialog(
     private fun updateHighlight() {
         val cursor = pages.last().cursor
         rows.forEachIndexed { index, row ->
-            row.setBackgroundColor(
-                if (index == cursor) Color.parseColor("#FF1E88E5") else Color.TRANSPARENT
-            )
+            // Shomer modern-1: the current row gets the focus fill and an accent ring
+            row.background = if (index == cursor) focusRing() else null
         }
         val row = rows.getOrNull(cursor) ?: return
         scrollView.post {
@@ -222,6 +221,12 @@ class ShomerListDialog(
                 bottom > scrollView.scrollY + height -> scrollView.scrollTo(0, bottom - height + 1)
             }
         }
+    }
+
+    private fun focusRing() = GradientDrawable().apply {
+        setColor(context.getColor(R.color.shomer_surface_focus))
+        setStroke(dp(2), context.getColor(R.color.shomer_accent))
+        cornerRadius = dp(4).toFloat()
     }
 
     private fun moveCursor(delta: Int) {
@@ -277,7 +282,7 @@ class ShomerListDialog(
     }
 
     private fun softKeyText(textGravity: Int) = TextView(context).apply {
-        setTextColor(Color.WHITE)
+        setTextColor(context.getColor(R.color.shomer_fg))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         gravity = textGravity

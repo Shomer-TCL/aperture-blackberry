@@ -10,7 +10,6 @@
         app:title="@string/processing_title">
 
         <Preference
-            app:icon="@drawable/ic_info"
             app:selectable="false"
             app:summary="@string/processing_info" />
 

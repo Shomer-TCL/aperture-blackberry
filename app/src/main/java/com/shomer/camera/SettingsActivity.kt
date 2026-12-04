@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -70,9 +71,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
 
         setSupportActionBar(toolbar)
         supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setDisplayShowHomeEnabled(true)
+            // Shomer: no Up arrow; the left soft key (labelled Back) does its job.
+            setDisplayHomeAsUpEnabled(false)
+            setDisplayShowHomeEnabled(false)
         }
+        toolbar.isFocusable = false
+        toolbar.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
     }
 
     /**
@@ -80,6 +84,10 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
      * (soft keys, Back, OK) as before.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
+            if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+            return true
+        }
         if (Dpad.stepList(currentFocus, event)) {
             return true
         }
@@ -142,6 +150,16 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
         @CallSuper
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(preferencesResId, rootKey)
+            // Shomer: at 240px the icons squeeze titles into 3-4 wrapped lines; drop them.
+            preferenceScreen?.let { stripIcons(it) }
+        }
+
+        private fun stripIcons(p: androidx.preference.Preference) {
+            p.icon = null
+            p.isIconSpaceReserved = false
+            if (p is androidx.preference.PreferenceGroup) {
+                for (i in 0 until p.preferenceCount) stripIcons(p.getPreference(i))
+            }
         }
 
         @CallSuper
@@ -152,6 +170,18 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
         ) = super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {
             clipToPadding = false
             isVerticalScrollBarEnabled = false
+
+            // Shomer: every row shows a ring when the D-pad is on it
+            addOnChildAttachStateChangeListener(object :
+                RecyclerView.OnChildAttachStateChangeListener {
+                override fun onChildViewAttachedToWindow(view: View) {
+                    if (view.foreground == null) {
+                        view.foreground = view.context.getDrawable(R.drawable.shomer_focus_ring)
+                    }
+                }
+
+                override fun onChildViewDetachedFromWindow(view: View) {}
+            })
 
             ViewCompat.setOnApplyWindowInsetsListener(this) { _, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
