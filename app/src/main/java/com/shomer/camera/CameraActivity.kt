@@ -161,7 +161,6 @@ import com.shomer.camera.ui.views.LevelerView
 import com.shomer.camera.ui.views.PreviewBlurView
 import com.shomer.camera.ui.views.VerticalSlider
 import com.shomer.camera.utils.ExifUtils
-import com.shomer.camera.utils.GoogleLensUtils
 import com.shomer.camera.utils.PermissionsManager
 import com.shomer.camera.utils.ShortcutsUtils
 import com.shomer.camera.utils.TimeUtils
@@ -188,7 +187,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val galleryButtonCardView by lazy { findViewById<CardView>(R.id.galleryButtonCardView) }
     private val galleryButtonIconImageView by lazy { findViewById<ImageView>(R.id.galleryButtonIconImageView) }
     private val galleryButtonPreviewImageView by lazy { findViewById<ImageView>(R.id.galleryButtonPreviewImageView) }
-    private val googleLensButton by lazy { findViewById<ImageButton>(R.id.googleLensButton) }
     private val gridButton by lazy { findViewById<Button>(R.id.gridButton) }
     private val gridView by lazy { findViewById<GridView>(R.id.gridView) }
     private val islandView by lazy { findViewById<IslandView>(R.id.islandView) }
@@ -550,7 +548,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
         currentLiveQrResult = qrResult
         updateShomerSoftKeys()
-        Log.d(LOG_TAG, "updateLiveQrChip: text=${qrResult?.text}, isVisible=${chipView.isVisible}")
 
         if (qrResult == null) {
             if (chipView.isVisible) {
@@ -661,7 +658,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private val isGoogleLensAvailable by lazy { GoogleLensUtils.isGoogleLensAvailable(this) }
     private var hasBoundCameraOnce = false
 
     private var viewFinderTouchEvent: MotionEvent? = null
@@ -936,13 +932,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         timerButton.setOnClickListener { viewModel.toggleTimerMode() }
         micButton.setOnClickListener { viewModel.toggleVideoMicrophoneEnabled() }
         settingsButton.setOnClickListener { openSettings() }
-
-        // Set secondary bottom bar button callbacks
-        googleLensButton.setOnClickListener {
-            dismissKeyguardAndRun {
-                GoogleLensUtils.launchGoogleLens(this)
-            }
-        }
 
         // Observe manual focus
         viewFinder.setOnTouchListener { _, event ->
@@ -1257,9 +1246,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 videoFrameRateButton.isVisible = cameraMode == CameraMode.VIDEO
                 videoDynamicRangeButton.isVisible = cameraMode == CameraMode.VIDEO
                 micButton.isVisible = cameraMode == CameraMode.VIDEO
-
-                // Update secondary bottom bar buttons
-                googleLensButton.isVisible = cameraMode == CameraMode.QR && isGoogleLensAvailable
 
                 // Shomer: no shutter in QR mode, OK acts on the code instead
                 shutterButton.isInvisible = cameraMode == CameraMode.QR

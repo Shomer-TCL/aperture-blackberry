@@ -40,9 +40,16 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 `./gradlew :app:assembleRelease` (R8 minified, same key) writes
 `app/build/outputs/apk/release/app-release.apk`.
 
-The `lens_launcher` module is a small upstream helper app
-(`com.google.android.apps.googlecamera.fishfood`) that opens Google Lens; it is
-not needed for the camera itself.
+QR scanning is built into Shomer Camera. Scanned content is not written to app
+logs. The upstream Lens helper source is retained in `lens_launcher/` for
+reference, but it is not part of the default Gradle build or Camera APK.
+
+Run the source-level QR privacy and app packaging regression checks without an
+Android SDK:
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
 
 ## Credits
 

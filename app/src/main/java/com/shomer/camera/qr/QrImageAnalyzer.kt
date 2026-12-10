@@ -53,8 +53,8 @@ class QrImageAnalyzer(
 
             val results = try {
                 reader.read(image)
-            } catch (e: Exception) {
-                android.util.Log.e("QrImageAnalyzer", "Error reading barcode image", e)
+            } catch (_: Exception) {
+                android.util.Log.e("QrImageAnalyzer", "Error reading barcode image")
                 emptyList()
             }
 
@@ -68,14 +68,12 @@ class QrImageAnalyzer(
                 isDismissed = false
                 if (rawText != lastRawText || _qrResult.value == null) {
                     lastRawText = rawText
-                    android.util.Log.d("QrImageAnalyzer", "Live QR detected: $rawText, classifying...")
                     coroutineScope.launch(Dispatchers.IO) {
                         try {
-                            val classified = qrTextClassifier.classify(firstResult)
-                            android.util.Log.d("QrImageAnalyzer", "Live QR classified: ${classified.text}, actions=${classified.actions.size}")
-                            _qrResult.value = classified
-                        } catch (e: Exception) {
-                            android.util.Log.e("QrImageAnalyzer", "Error classifying QR result", e)
+                            _qrResult.value = qrTextClassifier.classify(firstResult)
+                        } catch (_: Exception) {
+                            // A classifier exception may contain the scanned text.
+                            android.util.Log.e("QrImageAnalyzer", "Error classifying QR result")
                         }
                     }
                 }
@@ -85,7 +83,6 @@ class QrImageAnalyzer(
                     isDismissed = false
                     lastRawText = null
                     if (_qrResult.value != null) {
-                        android.util.Log.d("QrImageAnalyzer", "Live QR cleared (left viewfinder)")
                         _qrResult.value = null
                     }
                 }

@@ -70,13 +70,6 @@
         <item name="android:typeface">monospace</item>
     </style>
 
-    <!-- Secondary bottom bar icons theme -->
-    <style name="Theme.Aperture.Camera.SecondaryBottomBarButton" parent="Theme.Aperture.Camera.SecondaryBarButton">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">4dp</item>
-    </style>
-
     <!-- Info chip -->
     <style name="Theme.Aperture.Camera.Island.ImageView" parent="">
         <item name="android:layout_width">wrap_content</item>
