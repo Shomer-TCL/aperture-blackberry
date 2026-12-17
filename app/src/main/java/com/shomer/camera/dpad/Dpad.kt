@@ -46,11 +46,14 @@ object Dpad {
         if (layoutManager is GridLayoutManager && layoutManager.spanCount != 1) {
             return false
         }
-        val itemCount = list.adapter?.itemCount ?: return false
+        val adapter = list.adapter ?: return false
+        val itemCount = adapter.itemCount
         val position = list.getChildAdapterPosition(focused)
         if (position == RecyclerView.NO_POSITION) {
             return false
         }
+        if (event.repeatCount != 0) return true
+        val sourceHolder = list.getChildViewHolder(focused)
         val target = if (down) position + 1 else position - 1
         if (target < 0 || target >= itemCount) {
             return false
@@ -61,8 +64,7 @@ object Dpad {
                 return false
             }
             if (next.top >= list.paddingTop && next.bottom <= list.height - list.paddingBottom) {
-                next.requestFocus()
-                return true
+                return next.requestFocus()
             }
         }
         val rowHeight = next?.height ?: focused.height
@@ -72,6 +74,12 @@ object Dpad {
         )
         val direction = if (down) View.FOCUS_DOWN else View.FOCUS_UP
         list.post {
+            if (!list.isAttachedToWindow || !list.hasWindowFocus() ||
+                list.findFocus() !== focused || list.adapter !== adapter ||
+                list.layoutManager !== layoutManager || focused.parent !== list ||
+                list.getChildViewHolder(focused) !== sourceHolder ||
+                list.getChildAdapterPosition(focused) != position || target >= adapter.itemCount
+            ) return@post
             val view = layoutManager.findViewByPosition(target)
             if (view != null && view.isFocusable) {
                 view.requestFocus()
