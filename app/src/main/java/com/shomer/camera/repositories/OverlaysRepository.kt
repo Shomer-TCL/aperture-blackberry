@@ -73,8 +73,9 @@ class OverlaysRepository(private val context: Context) {
                     for (i in it.indices step 3) {
                         val cameraId = it[i]
                         val frameRates = it[i + 2].split("|").mapNotNull { frameRate ->
-                            FrameRate.fromValue(frameRate.toInt().absoluteValue)?.let { value ->
-                                value to frameRate.startsWith('-')
+                            val signedRate = frameRate.trim().toIntOrNull() ?: return@mapNotNull null
+                            FrameRate.fromValue(signedRate.absoluteValue)?.let { value ->
+                                value to (signedRate < 0)
                             }
                         }.toMap()
 
@@ -113,8 +114,11 @@ class OverlaysRepository(private val context: Context) {
 
             for (i in it.indices step 3) {
                 val cameraId = it[i]
-                val approximateZoomRatio = it[i + 1].toFloat()
-                val exactZoomRatio = it[i + 2].toFloat()
+                val approximateZoomRatio = it[i + 1].toFloatOrNull() ?: continue
+                val exactZoomRatio = it[i + 2].toFloatOrNull() ?: continue
+                if (!approximateZoomRatio.isFinite() || approximateZoomRatio <= 0f ||
+                    !exactZoomRatio.isFinite() || exactZoomRatio <= 0f
+                ) continue
 
                 getOrCreate(cameraId).apply {
                     this[approximateZoomRatio] = exactZoomRatio
