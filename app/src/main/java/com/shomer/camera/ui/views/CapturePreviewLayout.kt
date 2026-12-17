@@ -7,7 +7,9 @@ package com.shomer.camera.ui.views
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.util.AttributeSet
 import android.util.Log
 import android.view.KeyEvent
@@ -187,8 +189,16 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                 if (uri != null) {
                     imageView.rotation = 0f
                     imageView.scaleX = 1f
-                    imageView.setImageURI(uri)
-                    if (imageView.drawable == null) throw IOException("No capture preview drawable")
+                    val sourceUri = checkNotNull(uri)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        val source = ImageDecoder.createSource(context.contentResolver, sourceUri)
+                        imageView.setImageDrawable(ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                            decoder.setTargetSampleSize(previewSample(info.size.width, info.size.height))
+                        })
+                    } else {
+                        imageView.setImageURI(sourceUri)
+                        if (imageView.drawable == null) throw IOException("No capture preview drawable")
+                    }
                 } else {
                     val inputStream = photoInputStream!!
                     val transform = ExifUtils.getTransform(inputStream)
@@ -200,9 +210,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                         throw IOException("No capture preview dimensions")
                     }
-                    var sample = 1
-                    val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
-                    while (largestSide / sample > MAX_PREVIEW_SIDE) sample *= 2
+                    val sample = previewSample(bounds.outWidth, bounds.outHeight)
                     val bitmap = BitmapFactory.decodeStream(
                         inputStream, null, BitmapFactory.Options().apply { inSampleSize = sample }
                     ) ?: throw IOException("No capture preview bitmap")
@@ -245,6 +253,13 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                 player.prepare()
             }
         }
+    }
+
+    private fun previewSample(width: Int, height: Int): Int {
+        var sample = 1
+        val largestSide = maxOf(width, height)
+        while (largestSide / sample > MAX_PREVIEW_SIDE) sample *= 2
+        return sample
     }
 
     internal fun pausePreview() {
