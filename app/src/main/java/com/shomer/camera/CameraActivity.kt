@@ -1153,6 +1153,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     override fun onPause() {
+        shomerShutterPress = null
         capturePreviewLayout.pausePreview()
         super.onPause()
         saveAllRememberedState()
@@ -1168,6 +1169,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hideSystemBars()
+        } else {
+            shomerShutterPress = null
         }
     }
 
@@ -2552,6 +2555,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private fun openCapturePreview(uri: Uri, mediaType: MediaType) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
+            shomerShutterPress = null
             capturePreviewLayout.updateSource(uri, mediaType)
             capturePreviewLayout.isVisible = true
             capturePreviewLayout.focusConfirm()
@@ -2815,6 +2819,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val index = SHOMER_MODE_ORDER.indexOf(viewModel.cameraMode.value)
         if (index < 0) return
         val target = SHOMER_MODE_ORDER.getOrNull(index + direction) ?: return
+        shomerShutterPress = null
         viewModel.setCameraMode(target)
     }
 
@@ -2830,8 +2835,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // Shomer: the soft-key menu, when open
     private var shomerMenu: ShomerListDialog? = null
 
-    // Shomer: OK key-down already handled (countdown cancel / video start-stop); ignore its key-up
-    private var shomerSwallowOkUp = false
+    private data class ShomerShutterPress(val down: KeyEvent, val mode: CameraMode) {
+        fun matches(up: KeyEvent) = down.keyCode == up.keyCode &&
+            down.deviceId == up.deviceId && down.source == up.source && down.downTime == up.downTime
+    }
+
+    private var shomerShutterPress: ShomerShutterPress? = null
 
     /**
      * Shomer: refresh the mode strip and the soft-key hints at the bottom of the screen.
@@ -2916,25 +2925,25 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * Countdown: cancel it. Video: start/stop on key-down. Photo/QR act on key-up.
      */
     private fun onShomerShutterDown(event: KeyEvent?) {
-        if (event?.repeatCount != 0) return
-        if (cancelShomerCountdown()) {
-            shomerSwallowOkUp = true
-            return
-        }
-        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+        if (event == null || event.repeatCount != 0) return
+        shomerShutterPress = null
+        if (cancelShomerCountdown()) return
+
+        val mode = viewModel.cameraMode.value
+        if (mode == CameraMode.VIDEO) {
             if (viewModel.isShutterButtonEnabled.value) {
                 shutterButton.performClick()
             }
-            shomerSwallowOkUp = true
+            return
         }
+        shomerShutterPress = ShomerShutterPress(KeyEvent(event), mode)
     }
 
     private fun onShomerShutterUp(event: KeyEvent?) {
-        if (shomerSwallowOkUp) {
-            shomerSwallowOkUp = false
-            return
-        }
-        if (event?.isCanceled == true) return
+        val press = shomerShutterPress ?: return
+        if (event == null || !press.matches(event)) return
+        shomerShutterPress = null
+        if (event.isCanceled || press.mode != viewModel.cameraMode.value) return
         when (viewModel.cameraMode.value) {
             CameraMode.QR -> handleQrOk()
             CameraMode.PHOTO -> if (viewModel.isShutterButtonEnabled.value) {
