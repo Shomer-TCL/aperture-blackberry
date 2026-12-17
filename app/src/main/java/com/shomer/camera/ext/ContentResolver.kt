@@ -15,6 +15,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
@@ -27,21 +28,32 @@ fun <T> ContentResolver.queryFlow(
     mapRow: (Cursor, Array<Int>) -> T,
 ) = callbackFlow {
     val lock = Any()
-    var active: CancellationSignal? = null
+    val pending = Channel<CancellationSignal>(Channel.CONFLATED)
+    var latest: CancellationSignal? = null
     var closed = false
 
     fun refresh() {
-        val signal = synchronized(lock) {
+        val obsolete = synchronized(lock) {
             if (closed) return
-            active?.cancel()
-            CancellationSignal().also { active = it }
+            val previous = latest
+            val next = CancellationSignal()
+            latest = next
+            pending.trySend(next)
+            previous
         }
-        launch(Dispatchers.IO) {
+        obsolete?.cancel()
+    }
+
+    // Keep one read in flight even if the provider ignores cancellation.
+    launch(Dispatchers.IO) {
+        for (signal in pending) {
+            val isCurrent = synchronized(lock) { !closed && latest === signal }
+            if (!isCurrent) continue
             try {
                 // Send only mapped data; the cursor is closed even on a stale or dropped result.
                 val value = query(uri, projection, queryArgs, signal).mapEachRow(projection, mapRow)
                 synchronized(lock) {
-                    if (!closed && active === signal) trySend(value)
+                    if (!closed && latest === signal) trySend(value)
                 }
             } catch (_: android.os.OperationCanceledException) {
                 // A newer query or collector shutdown superseded this request.
@@ -72,11 +84,12 @@ fun <T> ContentResolver.queryFlow(
     refresh()
 
     awaitClose {
-        synchronized(lock) {
+        val obsolete = synchronized(lock) {
             closed = true
-            active?.cancel()
-            active = null
+            pending.close()
+            latest.also { latest = null }
         }
+        obsolete?.cancel()
         if (registered) unregisterContentObserver(observer)
     }
 }.conflate()
