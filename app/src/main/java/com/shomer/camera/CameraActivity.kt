@@ -966,6 +966,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                     // Hide preview blur
                     previewBlurView.isVisible = false
+                    previewBlurView.clearSnapshot()
 
                     // Ensure flash/torch state is applied now that capture session is active
                     viewModel.cameraController.flashMode = viewModel.flashMode.value

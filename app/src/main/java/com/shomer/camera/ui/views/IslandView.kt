@@ -108,9 +108,10 @@ class IslandView @JvmOverloads constructor(
         val shouldBeVisible = items.isNotEmpty()
 
         val postUpdate = {
-            adapter.submitList(items)
-
-            setScreenRotation(screenRotation)
+            adapter.submitList(items) {
+                // Geometry depends on the list that RecyclerView actually accepted.
+                setScreenRotation(screenRotation)
+            }
         }
 
         if (lastVisibilityState.compareAndSet(!shouldBeVisible, shouldBeVisible)) {
