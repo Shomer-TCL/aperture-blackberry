@@ -245,23 +245,31 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 ) == PermissionState.GRANTED
                 it.onPreferenceChangeListener =
                     Preference.OnPreferenceChangeListener { _, newValue ->
-                        if (newValue as Boolean) {
-                            viewLifecycleOwner.lifecycleScope.launch {
+                        if (!(newValue as Boolean)) {
+                            return@OnPreferenceChangeListener true
+                        }
+
+                        // Persist ON only after permission is actually granted.
+                        it.isEnabled = false
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            try {
                                 val result = permissionsManager.requestPermission(
                                     Permission.LOCATION
                                 )
-
-                                if (result != PermissionState.GRANTED) {
-                                    saveLocation?.isChecked = false
+                                if (result == PermissionState.GRANTED) {
+                                    it.isChecked = true
+                                } else {
                                     Toast.makeText(
                                         requireContext(),
                                         getString(R.string.save_location_toast),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
+                            } finally {
+                                it.isEnabled = true
                             }
                         }
-                        true
+                        false
                     }
             }
             shutterSound?.isVisible = !CameraSoundsUtils.mustPlaySounds

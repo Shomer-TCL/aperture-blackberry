@@ -659,6 +659,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private var hasBoundCameraOnce = false
+    private var cameraBindingOwner: Any? = null
 
     private var viewFinderTouchEvent: MotionEvent? = null
     private val gestureDetector by lazy {
@@ -1159,6 +1160,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         capturePreviewLayout.pausePreview()
         super.onPause()
         saveAllRememberedState()
+    }
+
+    override fun onStop() {
+        cameraBindingOwner = null
+        super.onStop()
     }
 
     override fun onResume() {
@@ -2187,6 +2193,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             "Trying to rebind camera while camera is not in IDLE state"
         }
 
+        val bindingOwner = Any()
+        cameraBindingOwner = bindingOwner
+
         if (hasBoundCameraOnce) {
             // Show blurred preview
             previewBlurView.freeze()
@@ -2361,6 +2370,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         // Wait for camera to be ready
         lifecycleScope.launch {
             viewModel.cameraController.initializationFuture.await()
+            // A newer binding or onStop may have invalidated this initialization wait.
+            if (cameraBindingOwner !== bindingOwner ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) {
+                return@launch
+            }
 
             val camera2CameraControl = viewModel.cameraController.camera2CameraControl ?: run {
                 Log.wtf(LOG_TAG, "Camera2CameraControl not available even with camera ready?")
