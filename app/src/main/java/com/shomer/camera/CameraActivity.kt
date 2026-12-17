@@ -1027,7 +1027,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             startTimerAndRun {
                 when (viewModel.cameraMode.value) {
-                    CameraMode.PHOTO, CameraMode.QR -> viewModel.takePhoto()
+                    CameraMode.PHOTO, CameraMode.QR -> viewModel.takePhoto(
+                        Event.PhotoProcessing(
+                            square = isSquareMode,
+                            cropThreeByTwo = is3_2Mode,
+                            aspectRatio = currentSelectedRatio,
+                            targetResolution = currentTargetResolution,
+                            filter = currentBbFilter.colorMatrix?.let { ColorMatrix(it) },
+                        )
+                    )
                     CameraMode.VIDEO -> viewModel.captureVideo()
                 }
             }
@@ -1207,11 +1215,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                             // The post-processor encodes plain JPEG; preserve RAW and Ultra HDR.
                             val canProcessAsJpeg = event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_JPEG ||
                                 event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-                            if (savedUri != null && canProcessAsJpeg &&
-                                (currentBbFilter != BbFilter.NONE || isSquareMode || is3_2Mode ||
-                                    currentSelectedRatio == AspectRatio.RATIO_16_9 || currentTargetResolution != null)
-                            ) {
-                                processSavedPhoto(savedUri)
+                            if (savedUri != null && canProcessAsJpeg && event.processing.required) {
+                                processSavedPhoto(savedUri, event.processing)
                             }
                             if (!viewModel.inSingleCaptureMode.value) {
                                 onCapturedMedia(savedUri)
@@ -1971,7 +1976,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private fun processSavedPhoto(uri: Uri) {
+    private fun processSavedPhoto(uri: Uri, processing: Event.PhotoProcessing) {
         try {
             val transform = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 ExifUtils.getTransform(pfd.fileDescriptor)
@@ -1988,14 +1993,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             // 1. Crop according to active aspect ratio from full 4:3 sensor capture
-            if (isSquareMode) {
+            if (processing.square) {
                 val size = minOf(outputBitmap.width, outputBitmap.height)
                 val x = (outputBitmap.width - size) / 2
                 val y = (outputBitmap.height - size) / 2
                 val square = Bitmap.createBitmap(outputBitmap, x, y, size, size)
                 if (outputBitmap !== square) outputBitmap.recycle()
                 outputBitmap = square
-            } else if (currentSelectedRatio == AspectRatio.RATIO_16_9 && !isSquareMode && !is3_2Mode) {
+            } else if (processing.aspectRatio == AspectRatio.RATIO_16_9 && !processing.cropThreeByTwo) {
                 val isLandscape = outputBitmap.width >= outputBitmap.height
                 val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 9) / 16
                 val targetH = if (isLandscape) (outputBitmap.width * 9) / 16 else outputBitmap.height
@@ -2006,7 +2011,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     if (outputBitmap !== cropped169) outputBitmap.recycle()
                     outputBitmap = cropped169
                 }
-            } else if (is3_2Mode) {
+            } else if (processing.cropThreeByTwo) {
                 val isLandscape = outputBitmap.width >= outputBitmap.height
                 val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 2) / 3
                 val targetH = if (isLandscape) (outputBitmap.width * 2) / 3 else outputBitmap.height
@@ -2020,7 +2025,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             // 2. Scale to requested resolution if specified
-            val targetRes = currentTargetResolution
+            val targetRes = processing.targetResolution
             if (targetRes != null) {
                 val maxTarget = maxOf(targetRes.width, targetRes.height)
                 val maxCurr = maxOf(outputBitmap.width, outputBitmap.height)
@@ -2035,7 +2040,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             // 3. Apply color filter if not NONE
-            val filterMatrix = currentBbFilter.colorMatrix
+            val filterMatrix = processing.filter
             if (filterMatrix != null) {
                 val filtered = Bitmap.createBitmap(
                     outputBitmap.width,

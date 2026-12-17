@@ -948,7 +948,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
     }
 
-    fun takePhoto() {
+    fun takePhoto(processing: Event.PhotoProcessing = Event.PhotoProcessing()) {
         // Bail out if a photo is already being taken
         if (cameraState.value == CameraState.TAKING_PHOTO) {
             return
@@ -1032,6 +1032,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                         output,
                         photoOutputStream,
                         imageOutputFormat,
+                        processing,
                     )
                 )
             }
