@@ -1977,6 +1977,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun processSavedPhoto(uri: Uri, processing: Event.PhotoProcessing) {
+        var stagedJpeg: java.io.File? = null
         try {
             val transform = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 ExifUtils.getTransform(pfd.fileDescriptor)
@@ -2056,13 +2057,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 outputBitmap = filtered
             }
 
-            // 4. Write back upright to URI
-            val output = contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("No output stream for processed photo")
-            output.use { outputStream ->
+            // Encode completely before opening the original URI in truncate mode.
+            val temp = java.io.File.createTempFile("processed-photo-", ".jpg", cacheDir)
+            stagedJpeg = temp
+            temp.outputStream().use { outputStream ->
                 if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)) {
                     throw IOException("Could not encode processed photo")
                 }
+            }
+            if (temp.length() == 0L) throw IOException("Processed photo is empty")
+            temp.inputStream().use { inputStream ->
+                val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("No output stream for processed photo")
+                output.use { outputStream -> inputStream.copyTo(outputStream) }
             }
             try {
                 contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
@@ -2078,6 +2085,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Failed to post-process photo", e)
+        } finally {
+            stagedJpeg?.delete()
         }
     }
 
