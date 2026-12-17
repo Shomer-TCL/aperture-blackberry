@@ -350,7 +350,10 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     if (isUpdatingRemember) return@OnPreferenceChangeListener true
                     val enabled = newValue as Boolean
                     if (!enabled) {
-                        prefs.edit { putBoolean("use_photo_jpeg_ultra_hdr", true) }
+                        prefs.edit {
+                            putBoolean("use_photo_jpeg_ultra_hdr", true)
+                            clearRememberedHdr()
+                        }
                     }
                     updateMasterSwitch(rememberHdr, enabled)
                     true
@@ -399,6 +402,9 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 putBoolean("enable_raw_image_capture", false)
                 putBoolean("disable_jpeg_with_raw", false)
                 putBoolean("video_stabilization", true)
+                clearRememberedPhotoFraming()
+                clearRememberedHdr()
+                remove("last_bb_filter")
             }
         }
 
@@ -409,7 +415,20 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 putBoolean("enable_zsl", false)
                 putBoolean("enable_raw_image_capture", false)
                 putBoolean("disable_jpeg_with_raw", false)
+                clearRememberedPhotoFraming()
             }
+        }
+
+        private fun android.content.SharedPreferences.Editor.clearRememberedPhotoFraming() {
+            remove("last_square_mode")
+            remove("last_3_2_mode")
+            remove("last_photo_resolution_width")
+            remove("last_photo_resolution_height")
+        }
+
+        private fun android.content.SharedPreferences.Editor.clearRememberedHdr() {
+            remove("last_hdr_enabled")
+            remove("last_hdr_mode")
         }
     }
 

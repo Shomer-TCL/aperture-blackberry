@@ -364,13 +364,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         )
     }
 
-    private fun saveAllRememberedState() {
-        saveAspectRatioState()
-        saveResolutionState()
-        saveHdrState()
-        saveFilterState()
-    }
-
     private fun saveAspectRatioState() {
         if (rememberEnabled("remember_format_resolution_capture_mode")) {
             prefs.edit {
@@ -1165,8 +1158,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         shomerSoftKeyDown = null
         cancelShomerCountdown(showToast = false)
         capturePreviewLayout.pausePreview()
+        // Explicit format/HDR/filter actions already save their own changes. Do not
+        // write retained UI values back after Settings has cleared remembered choices.
         super.onPause()
-        saveAllRememberedState()
     }
 
     override fun onStop() {
