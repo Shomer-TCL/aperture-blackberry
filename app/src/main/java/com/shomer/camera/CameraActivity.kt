@@ -104,6 +104,8 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.guava.await
@@ -1157,6 +1159,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     override fun onPause() {
+        // Do not deliver a previous foreground session's pending Gallery request after resume.
+        galleryOpenJob?.cancel()
         shomerShutterPress = null
         shomerSoftKeyDown = null
         cancelShomerCountdown(showToast = false)
@@ -2509,7 +2513,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun openGallery() {
-        if (galleryOpenJob?.isActive == true) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (galleryOpenJob?.isCompleted == false) return
 
         galleryOpenJob = lifecycleScope.launch {
             // Capture callbacks and gallery state stay on the main thread. Only query an
@@ -2526,6 +2531,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 withContext(Dispatchers.IO) {
                     val checked = mutableListOf<Uri>()
                     for (uri in snapshot) {
+                        currentCoroutineContext().ensureActive()
                         when (viewModel.fileExists(uri)) {
                             true -> checked.add(uri)
                             false -> Unit
