@@ -1068,7 +1068,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        // Set capture preview callback
+        // Set capture preview callbacks
+        capturePreviewLayout.onPreviewFailure = {
+            if (!isFinishing && !isDestroyed) applyCapturePreviewResult(false)
+        }
         capturePreviewLayout.onChoiceCallback = { input ->
             when (input) {
                 null -> {

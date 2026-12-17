@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.shareIn
@@ -369,9 +370,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             initialValue = false
         )
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        powerManager.thermalStatusFlow().mapLatest { thermalStatus ->
+        powerManager.thermalStatusFlow().mapNotNull { thermalStatus ->
             when (thermalStatus) {
                 PowerManager.THERMAL_STATUS_NONE -> ThermalStatus.NONE
                 PowerManager.THERMAL_STATUS_LIGHT -> ThermalStatus.LIGHT
@@ -380,7 +380,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 PowerManager.THERMAL_STATUS_CRITICAL -> ThermalStatus.CRITICAL
                 PowerManager.THERMAL_STATUS_EMERGENCY -> ThermalStatus.EMERGENCY
                 PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalStatus.SHUTDOWN
-                else -> error("Unknown thermal status: $thermalStatus")
+                // Keep the last known status instead of stopping thermal/UI updates.
+                else -> null
             }
         }
     } else {

@@ -16,6 +16,8 @@ import android.widget.ImageView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.isVisible
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.shomer.camera.R
@@ -50,6 +52,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
      * input is not null == confirmed
      */
     internal var onChoiceCallback: (input: Any?) -> Unit = {}
+    internal var onPreviewFailure: () -> Unit = {}
 
     private var screenRotation = Rotation.ROTATION_0
 
@@ -65,6 +68,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             onChoiceCallback(null)
         }
         confirmButton.setOnClickListener {
+            if (exoPlayer?.playerError != null) return@setOnClickListener
             val input = uri ?: photoInputStream ?: return@setOnClickListener
             photoInputStream = null // ownership moves to the callback
             clearPreview()
@@ -207,6 +211,16 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             MediaType.VIDEO -> {
                 val player = ExoPlayer.Builder(context).build()
                 exoPlayer = player
+                player.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        // Let the player finish dispatching the error before releasing it.
+                        post {
+                            if (exoPlayer !== player) return@post
+                            clearPreview()
+                            onPreviewFailure()
+                        }
+                    }
+                })
                 videoView.player = player
                 player.setMediaItem(MediaItem.fromUri(uri!!))
                 player.playWhenReady = !previewPaused
