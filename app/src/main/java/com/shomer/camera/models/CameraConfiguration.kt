@@ -84,6 +84,8 @@ sealed interface CameraConfiguration {
         val photoAspectRatio: Int,
         val enableHighResolution: Boolean,
         val photoOutputFormat: PhotoOutputFormat,
+        // Activity-side crop/resolution changes still require a fresh CameraX binding.
+        val resolutionRevision: Long = 0L,
     ) : CameraConfiguration {
         override val cameraMode = CameraMode.PHOTO
     }

@@ -3305,7 +3305,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
 
                 viewModel.setPhotoAspectRatio(if (square || threeTwo) AspectRatio.RATIO_4_3 else ratio)
-                viewModel.rebindCamera()
                 dialog.pop()
             }
         }
@@ -3319,7 +3318,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 currentTargetResolution = option.size
                 currentResolutionLabel = option.label
                 saveResolutionState()
-                viewModel.rebindCamera()
+                viewModel.rebindPhotoResolution()
                 dialog.pop()
             }
         }

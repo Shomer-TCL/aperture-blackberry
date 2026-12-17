@@ -1342,18 +1342,16 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
             cameraConfiguration.copy(
                 photoAspectRatio = aspectRatio,
+                resolutionRevision = cameraConfiguration.resolutionRevision + 1L,
             )
         }
 
     /**
-     * Force a rebind of the camera configuration.
+     * Rebind photo use cases when the desired resolution changes without a ratio change.
      */
-    fun rebindCamera() =
-        updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-            createInitialCameraConfiguration(
-                camera = cameraConfiguration.camera,
-                cameraMode = cameraConfiguration.cameraMode,
-            )
+    fun rebindPhotoResolution() =
+        updateConfiguration<CameraConfiguration.Photo> { cameraConfiguration ->
+            cameraConfiguration.copy(resolutionRevision = cameraConfiguration.resolutionRevision + 1L)
         }
 
     fun setCaptureModePreference(mode: Int, zsl: Boolean) {
