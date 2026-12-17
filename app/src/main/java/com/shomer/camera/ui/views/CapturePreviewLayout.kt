@@ -192,10 +192,26 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                 } else {
                     val inputStream = photoInputStream!!
                     val transform = ExifUtils.getTransform(inputStream)
+                    // Decode only display-sized pixels; Use still receives the original stream.
                     inputStream.mark(Int.MAX_VALUE)
-                    val bitmap = BitmapFactory.decodeStream(inputStream)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeStream(inputStream, null, bounds)
                     inputStream.reset()
-                    if (bitmap == null) throw IOException("No capture preview bitmap")
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        throw IOException("No capture preview dimensions")
+                    }
+                    var sample = 1
+                    val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (largestSide / sample > MAX_PREVIEW_SIDE) sample *= 2
+                    val bitmap = BitmapFactory.decodeStream(
+                        inputStream, null, BitmapFactory.Options().apply { inSampleSize = sample }
+                    ) ?: throw IOException("No capture preview bitmap")
+                    try {
+                        inputStream.reset()
+                    } catch (e: IOException) {
+                        bitmap.recycle()
+                        throw e
+                    }
                     Log.d(LOG_TAG, "Preview transform=$transform screenRotation=$screenRotation")
                     imageView.rotation =
                         transform.rotation.offset.toFloat() - screenRotation.offset
@@ -265,5 +281,6 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
 
     companion object {
         private const val LOG_TAG = "Aperture"
+        private const val MAX_PREVIEW_SIDE = 1024
     }
 }

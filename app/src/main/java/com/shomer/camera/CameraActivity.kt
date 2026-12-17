@@ -1994,6 +1994,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun processSavedPhoto(uri: Uri, processing: Event.PhotoProcessing) {
         var stagedJpeg: java.io.File? = null
+        var ownedBitmap: Bitmap? = null
+        fun own(bitmap: Bitmap): Bitmap {
+            val previous = ownedBitmap
+            ownedBitmap = bitmap
+            if (previous !== bitmap) previous?.recycle()
+            return bitmap
+        }
         try {
             val transform = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 ExifUtils.getTransform(pfd.fileDescriptor)
@@ -2004,10 +2011,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             } ?: return
 
             // Ensure upright orientation from EXIF so faces and documents align correctly
-            var outputBitmap = rawBitmap.transform(transform)
-            if (outputBitmap != rawBitmap) {
-                rawBitmap.recycle()
-            }
+            own(rawBitmap)
+            var outputBitmap = own(rawBitmap.transform(transform))
 
             // 1. Crop according to active aspect ratio from full 4:3 sensor capture
             if (processing.square) {
@@ -2015,8 +2020,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val x = (outputBitmap.width - size) / 2
                 val y = (outputBitmap.height - size) / 2
                 val square = Bitmap.createBitmap(outputBitmap, x, y, size, size)
-                if (outputBitmap !== square) outputBitmap.recycle()
-                outputBitmap = square
+                outputBitmap = own(square)
             } else if (processing.aspectRatio == AspectRatio.RATIO_16_9 && !processing.cropThreeByTwo) {
                 val isLandscape = outputBitmap.width >= outputBitmap.height
                 val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 9) / 16
@@ -2025,8 +2029,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val x = (outputBitmap.width - targetW) / 2
                     val y = (outputBitmap.height - targetH) / 2
                     val cropped169 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap !== cropped169) outputBitmap.recycle()
-                    outputBitmap = cropped169
+                    outputBitmap = own(cropped169)
                 }
             } else if (processing.cropThreeByTwo) {
                 val isLandscape = outputBitmap.width >= outputBitmap.height
@@ -2036,8 +2039,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val x = (outputBitmap.width - targetW) / 2
                     val y = (outputBitmap.height - targetH) / 2
                     val cropped32 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap !== cropped32) outputBitmap.recycle()
-                    outputBitmap = cropped32
+                    outputBitmap = own(cropped32)
                 }
             }
 
@@ -2051,8 +2053,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val targetW = (outputBitmap.width * scale).toInt().coerceAtLeast(1)
                     val targetH = (outputBitmap.height * scale).toInt().coerceAtLeast(1)
                     val scaled = Bitmap.createScaledBitmap(outputBitmap, targetW, targetH, true)
-                    if (outputBitmap !== scaled) outputBitmap.recycle()
-                    outputBitmap = scaled
+                    outputBitmap = own(scaled)
                 }
             }
 
@@ -2064,13 +2065,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     outputBitmap.height,
                     outputBitmap.config ?: Bitmap.Config.ARGB_8888
                 )
-                val canvas = Canvas(filtered)
-                val paint = Paint().apply {
-                    colorFilter = ColorMatrixColorFilter(filterMatrix)
+                var drawn = false
+                try {
+                    val canvas = Canvas(filtered)
+                    val paint = Paint().apply {
+                        colorFilter = ColorMatrixColorFilter(filterMatrix)
+                    }
+                    canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
+                    drawn = true
+                } finally {
+                    if (!drawn) filtered.recycle()
                 }
-                canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
-                if (outputBitmap !== filtered) outputBitmap.recycle()
-                outputBitmap = filtered
+                outputBitmap = own(filtered)
             }
 
             // Encode completely before opening the original URI in truncate mode.
@@ -2102,6 +2108,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Failed to post-process photo", e)
         } finally {
+            ownedBitmap?.recycle()
             stagedJpeg?.delete()
         }
     }
