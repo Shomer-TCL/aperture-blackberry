@@ -1154,6 +1154,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onPause() {
         shomerShutterPress = null
+        shomerSoftKeyDown = null
         cancelShomerCountdown(showToast = false)
         capturePreviewLayout.pausePreview()
         super.onPause()
@@ -1172,6 +1173,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             hideSystemBars()
         } else {
             shomerShutterPress = null
+            shomerSoftKeyDown = null
         }
     }
 
@@ -2557,6 +2559,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             shomerShutterPress = null
+            shomerSoftKeyDown = null
             capturePreviewLayout.updateSource(uri, mediaType)
             capturePreviewLayout.isVisible = true
             capturePreviewLayout.focusConfirm()
@@ -2569,6 +2572,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 runCatching { photoInputStream.close() }
                 return@runOnUiThread
             }
+            shomerShutterPress = null
+            shomerSoftKeyDown = null
             capturePreviewLayout.updateSource(photoInputStream)
             capturePreviewLayout.isVisible = true
             capturePreviewLayout.focusConfirm()
@@ -2845,12 +2850,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // Shomer: the soft-key menu, when open
     private var shomerMenu: ShomerListDialog? = null
 
-    private data class ShomerShutterPress(val down: KeyEvent, val mode: CameraMode) {
-        fun matches(up: KeyEvent) = down.keyCode == up.keyCode &&
-            down.deviceId == up.deviceId && down.source == up.source && down.downTime == up.downTime
-    }
+    private data class ShomerShutterPress(val down: KeyEvent, val mode: CameraMode)
+
+    private fun KeyEvent.matchesShomerRelease(up: KeyEvent) = keyCode == up.keyCode &&
+        deviceId == up.deviceId && source == up.source && downTime == up.downTime
 
     private var shomerShutterPress: ShomerShutterPress? = null
+    private var shomerSoftKeyDown: KeyEvent? = null
 
     /**
      * Shomer: refresh the mode strip and the soft-key hints at the bottom of the screen.
@@ -2953,7 +2959,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun onShomerShutterUp(event: KeyEvent?) {
         val press = shomerShutterPress ?: return
-        if (event == null || !press.matches(event)) return
+        if (event == null || !press.down.matchesShomerRelease(event)) return
         shomerShutterPress = null
         if (event.isCanceled || press.mode != viewModel.cameraMode.value) return
         when (viewModel.cameraMode.value) {
@@ -3356,7 +3362,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU ||
             keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
         ) {
-            // Shomer: soft keys act on key-up
+            // Require an initial press on this screen before acting on key-up.
+            if (event != null && event.repeatCount == 0) shomerSoftKeyDown = KeyEvent(event)
             return true
         }
 
@@ -3449,16 +3456,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
-            if (event?.isCanceled != true) {
-                openShomerMenu()
-            }
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
-            if (event?.isCanceled != true) {
-                onShomerSoftRight()
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU ||
+            keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
+        ) {
+            val down = shomerSoftKeyDown
+            if (event != null && down?.matchesShomerRelease(event) == true) {
+                shomerSoftKeyDown = null
+                if (!event.isCanceled) {
+                    if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) onShomerSoftRight()
+                    else openShomerMenu()
+                }
             }
             return true
         }
@@ -3499,7 +3506,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 GestureAction.DEFAULT -> {
                     if (hardwareKey.supportsDefault) {
-                        super.onKeyDown(keyCode, event)
+                        super.onKeyUp(keyCode, event)
                     } else {
                         Log.wtf(
                             LOG_TAG,

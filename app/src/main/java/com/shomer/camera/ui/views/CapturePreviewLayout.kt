@@ -118,7 +118,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             KeyEvent.ACTION_UP -> {
                 val down = shomerDown
                 if (down != null && down.keyCode == event.keyCode &&
-                    down.deviceId == event.deviceId && down.downTime == event.downTime
+                    down.deviceId == event.deviceId && down.source == event.source &&
+                    down.downTime == event.downTime
                 ) {
                     shomerDown = null
                     if (!event.isCanceled) action.performClick()
