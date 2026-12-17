@@ -1154,6 +1154,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onPause() {
         shomerShutterPress = null
+        cancelShomerCountdown(showToast = false)
         capturePreviewLayout.pausePreview()
         super.onPause()
         saveAllRememberedState()
@@ -2676,14 +2677,23 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         val previousCameraState = viewModel.cameraState.value
+        val countdownMode = viewModel.cameraMode.value
         viewModel.cameraState.value = CameraState.COUNTDOWN
 
         countDownView.onPreviewAreaChanged(Rect().apply {
             viewFinder.getGlobalVisibleRect(this)
         })
         countDownView.startCountDown(timerModeSeconds) {
-            viewModel.cameraState.value = previousCameraState
-            runnable()
+            if (viewModel.cameraState.value == CameraState.COUNTDOWN) {
+                viewModel.cameraState.value = previousCameraState
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    !isFinishing && viewModel.cameraMode.value == countdownMode
+                ) {
+                    runnable()
+                } else if (countdownMode == CameraMode.VIDEO) {
+                    startShutterAnimation(ShutterAnimation.VideoEnd)
+                }
+            }
         }
     }
 
@@ -2909,14 +2919,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     /**
      * Shomer: cancel a running timer countdown (Photo or Video).
      */
-    private fun cancelShomerCountdown(): Boolean {
+    private fun cancelShomerCountdown(showToast: Boolean = true): Boolean {
         if (viewModel.cameraState.value != CameraState.COUNTDOWN) return false
         countDownView.cancelCountDown()
         viewModel.cameraState.value = CameraState.IDLE
         if (viewModel.cameraMode.value == CameraMode.VIDEO) {
             startShutterAnimation(ShutterAnimation.VideoEnd)
         }
-        Toast.makeText(this, R.string.shomer_countdown_cancelled, Toast.LENGTH_SHORT).show()
+        if (showToast) {
+            Toast.makeText(this, R.string.shomer_countdown_cancelled, Toast.LENGTH_SHORT).show()
+        }
         return true
     }
 
