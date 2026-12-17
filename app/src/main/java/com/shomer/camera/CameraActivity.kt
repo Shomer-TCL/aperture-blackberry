@@ -232,9 +232,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val captureSize: Size = size
     )
 
-    private fun getAvailableResolutions(ratio: Int, isSquare: Boolean, is3_2: Boolean): List<ResolutionOption> {
-        val currentCamera = viewModel.currentCamera
-        val allSizes = currentCamera?.supportedPhotoResolutions.orEmpty()
+    private fun getAvailableResolutions(
+        ratio: Int,
+        isSquare: Boolean,
+        is3_2: Boolean,
+        allSizes: List<Size> = viewModel.currentCamera?.supportedPhotoResolutions.orEmpty(),
+    ): List<ResolutionOption> {
 
         // Find all native 4:3 sensor resolutions (full sensor area)
         val sizes4_3 = allSizes.filter {
@@ -288,7 +291,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private var currentTargetResolution: Size? = null
-    private var currentCaptureResolution: Size? = null
     private var currentResolutionLabel: String = "12 MP"
 
     private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
@@ -306,6 +308,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             val resH = prefs.getInt("last_photo_resolution_height", 0)
             if (resW > 0 && resH > 0) {
                 currentTargetResolution = Size(resW, resH)
+                val mp = (resW.toLong() * resH.toLong()).toFloat() / 1_000_000f
+                currentResolutionLabel = String.format(Locale.US, if (mp >= 10f) "%.0f MP" else "%.1f MP", mp)
             }
         }
 
@@ -2279,7 +2283,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         )
                     )
 
-                val targetRes = currentCaptureResolution ?: currentTargetResolution
+                // The remembered size is the cropped output, not necessarily a sensor mode.
+                val targetRes = currentTargetResolution?.let { outputSize ->
+                    getAvailableResolutions(
+                        cameraConfiguration.photoAspectRatio,
+                        isSquareMode,
+                        is3_2Mode,
+                        cameraConfiguration.camera.supportedPhotoResolutions,
+                    ).find { it.size == outputSize }?.captureSize ?: outputSize
+                }
                 if (targetRes != null) {
                     resBuilder.setResolutionStrategy(
                         ResolutionStrategy(
@@ -3283,7 +3295,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val resList = getAvailableResolutions(ratio, square, threeTwo)
                 (resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull())?.let {
                     currentTargetResolution = it.size
-                    currentCaptureResolution = it.captureSize
                     currentResolutionLabel = it.label
                     saveResolutionState()
                 }
@@ -3301,7 +3312,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         return resList.map { option ->
             ShomerListDialog.Item(option.label, option.mp, marked = option == selected) { dialog ->
                 currentTargetResolution = option.size
-                currentCaptureResolution = option.captureSize
                 currentResolutionLabel = option.label
                 saveResolutionState()
                 viewModel.rebindCamera()
