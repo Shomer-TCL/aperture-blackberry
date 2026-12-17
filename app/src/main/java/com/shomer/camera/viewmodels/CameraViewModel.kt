@@ -1552,7 +1552,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         hardwareKey: HardwareKey,
     ) = preferencesRepository.hardwareKeyActionPreferences[
         hardwareKey
-    ]?.value ?: hardwareKey.defaultAction
+    ]?.value?.takeIf(hardwareKey::supportsAction) ?: hardwareKey.defaultAction
 
     fun getHardwareKeyInvert(
         hardwareKey: HardwareKey,

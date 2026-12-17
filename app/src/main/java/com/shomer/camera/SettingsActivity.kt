@@ -455,8 +455,8 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                         }
 
                         !hardwareKey.supportsDefault && hardwareKey.isTwoWayKey -> {
-                            setEntries(R.array.gesture_actions_no_two_way_entries)
-                            setEntryValues(R.array.gesture_actions_no_two_way_values)
+                            setEntries(R.array.gesture_actions_no_default_entries)
+                            setEntryValues(R.array.gesture_actions_no_default_values)
                         }
 
                         else -> {
@@ -492,24 +492,16 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     keyCategory.addPreference(invertPreference)
 
                     actionPreference.setOnPreferenceChangeListener { _, newValue ->
-                        val value = newValue as String
-                        val gestureAction = preferenceStringToGestureAction(value) ?: run {
-                            Log.wtf(LOG_TAG, "Got invalid gesture action $value")
-                            null
-                        }
-
-                        val enableInvert = gestureAction?.isTwoWayAction ?: true
-
-                        invertPreference.isEnabled = enableInvert
-                        if (!enableInvert) {
-                            invertPreference.isChecked = false
-                        }
-
+                        val action = preferenceStringToGestureAction(newValue as? String)
+                            ?.takeIf(hardwareKey::supportsAction)
+                            ?: return@setOnPreferenceChangeListener false
+                        invertPreference.isEnabled = action.isTwoWayAction
+                        if (!action.isTwoWayAction) invertPreference.isChecked = false
                         true
                     }
-                    actionPreference.onPreferenceChangeListener!!.onPreferenceChange(
-                        actionPreference, actionPreference.value
-                    )
+                    val restoredAction = preferenceStringToGestureAction(actionPreference.value)
+                        ?.takeIf(hardwareKey::supportsAction) ?: hardwareKey.defaultAction
+                    invertPreference.isEnabled = restoredAction.isTwoWayAction
                 }
             }
 

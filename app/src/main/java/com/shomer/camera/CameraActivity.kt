@@ -665,14 +665,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var hasBoundCameraOnce = false
     private var cameraBindingOwner: Any? = null
 
-    private var viewFinderTouchEvent: MotionEvent? = null
+    private var adjustedViewFinderInGesture = false
     private val gestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                viewFinderTouchEvent = e
-                return false
-            }
-
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
             ): Boolean {
@@ -681,7 +676,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
                 // Vertical scroll: left half = zoom, right half = exposure (if enabled)
                 if (abs(distanceY) > abs(distanceX) * 1.1f && abs(distanceY) > 2f) {
-                    val splitEnabled = prefs.getBoolean("split_touch_scroll", true)
+                    adjustedViewFinderInGesture = true
+                    val splitEnabled = try {
+                        prefs.getBoolean("split_touch_scroll", true)
+                    } catch (_: ClassCastException) {
+                        true // Older restored settings may have used a different storage type.
+                    }
                     val halfWidth = viewFinder.width / 2f
                     val touchX = e1?.x ?: e2.x
                     val isLeftSide = !splitEnabled || touchX < halfWidth
@@ -713,20 +713,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             override fun onFling(
                 e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
             ): Boolean {
-                return e1?.let {
-                    if (!handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) &&
-                        abs(it.x - e2.x) > 75 * resources.displayMetrics.density
-                    ) {
-                        if (e2.x > it.x) {
-                            // Left to right
-                            stepCameraMode(-1)
-                        } else {
-                            // Right to left
-                            stepCameraMode(1)
-                        }
-                    }
-                    true
-                } ?: false
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                if (adjustedViewFinderInGesture || zoomGestureDetectorIsInProgress ||
+                    handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) ||
+                    abs(dx) <= abs(dy) || abs(velocityX) <= abs(velocityY) ||
+                    abs(dx) <= 75 * resources.displayMetrics.density
+                ) return false
+
+                stepCameraMode(if (dx > 0f) -1 else 1)
+                return true
             }
         })
     }
@@ -734,6 +731,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         ZoomGestureDetector(this) {
             when (it) {
                 is ZoomGestureDetector.ZoomEvent.Begin -> {
+                    adjustedViewFinderInGesture = true
                     zoomGestureDetectorIsInProgress = true
                 }
 
@@ -940,6 +938,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Observe manual focus
         viewFinder.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                adjustedViewFinderInGesture = false
+                zoomGestureDetectorIsInProgress = false
+            }
             if (zoomGestureDetector.onTouchEvent(event) && zoomGestureDetectorIsInProgress) {
                 return@setOnTouchListener true
             }
@@ -3451,7 +3453,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 GestureAction.FOCUS -> {
                     if (event?.repeatCount == 0) {
-                        viewFinderTouchEvent = null
                         viewFinder.performClick()
                     }
                     true

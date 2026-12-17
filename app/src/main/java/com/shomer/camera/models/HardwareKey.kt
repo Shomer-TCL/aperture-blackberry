@@ -72,6 +72,9 @@ enum class HardwareKey(
 
     val isTwoWayKey = secondKeycode != null
 
+    fun supportsAction(action: GestureAction) =
+        (!action.isTwoWayAction || isTwoWayKey) && (action != GestureAction.DEFAULT || supportsDefault)
+
     init {
         require(
             !isTwoWayKey || (preferenceCategoryTitleStringResId != null
