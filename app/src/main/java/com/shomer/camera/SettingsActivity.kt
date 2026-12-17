@@ -85,13 +85,36 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
-            if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) softLeftDown = KeyEvent(event)
+                KeyEvent.ACTION_UP -> {
+                    val down = softLeftDown
+                    if (down != null && down.deviceId == event.deviceId &&
+                        down.source == event.source && down.downTime == event.downTime
+                    ) {
+                        softLeftDown = null
+                        if (!event.isCanceled) onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
             return true
         }
         if (Dpad.stepList(currentFocus, event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private var softLeftDown: KeyEvent? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) softLeftDown = null
+    }
+
+    override fun onPause() {
+        softLeftDown = null
+        super.onPause()
     }
 
     override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {

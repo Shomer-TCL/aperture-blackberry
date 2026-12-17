@@ -5,6 +5,7 @@
 
 package com.shomer.camera.ui.views
 
+import android.animation.AnimatorSet
 import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
@@ -37,6 +38,9 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
 
     private var inSingleCaptureMode = false
     private var cameraState = CameraState.IDLE
+    private var selectedMode: CameraMode? = null
+    private var highlightOwner: Any? = null
+    private var highlightAnimator: AnimatorSet? = null
 
     var onModeSelectedCallback: (cameraMode: CameraMode) -> Unit = {}
 
@@ -63,33 +67,48 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        selectedMode?.let(::setCurrentCameraMode)
+    }
+
+    override fun onDetachedFromWindow() {
+        highlightOwner = null
+        highlightAnimator?.cancel()
+        highlightAnimator = null
+        super.onDetachedFromWindow()
+    }
+
     fun setCurrentCameraMode(cameraMode: CameraMode) {
-        val currentCameraModeButton =
-            cameraToButton[cameraMode] ?: throw Exception("No button for $cameraMode")
+        val currentCameraModeButton = cameraToButton.getValue(cameraMode)
+        selectedMode = cameraMode
+        updateButtons()
 
-        cameraToButton.forEach {
-            it.value.isEnabled = cameraMode != it.key
-        }
-
-        // Animate camera mode change
+        val owner = Any()
+        highlightOwner = owner
+        highlightAnimator?.cancel()
+        highlightAnimator = null
         doOnLayout {
-            // Animate position
-            ValueAnimator.ofFloat(
+            if (highlightOwner !== owner) return@doOnLayout
+
+            val position = ValueAnimator.ofFloat(
                 cameraModeHighlightButton.x, currentCameraModeButton.x + 16.px
             ).apply {
-                addUpdateListener { valueAnimator ->
-                    cameraModeHighlightButton.x = valueAnimator.animatedValue as Float
+                addUpdateListener {
+                    cameraModeHighlightButton.x = it.animatedValue as Float
                 }
-            }.start()
-
-            // Animate width
-            ValueAnimator.ofInt(
+            }
+            val width = ValueAnimator.ofInt(
                 cameraModeHighlightButton.width, currentCameraModeButton.width
             ).apply {
-                addUpdateListener { valueAnimator ->
-                    cameraModeHighlightButton.width = valueAnimator.animatedValue as Int
+                addUpdateListener {
+                    cameraModeHighlightButton.width = it.animatedValue as Int
                 }
-            }.start()
+            }
+            highlightAnimator = AnimatorSet().apply {
+                playTogether(position, width)
+                start()
+            }
         }
     }
 
@@ -114,8 +133,10 @@ class CameraModeSelectorLayout @JvmOverloads constructor(
 
     private fun updateButtons() {
         cameraModeHighlightButton.isInvisible = cameraState.isRecordingVideo || inSingleCaptureMode
-        cameraToButton.forEach {
-            it.value.isInvisible = cameraState.isRecordingVideo || inSingleCaptureMode
+        cameraToButton.forEach { (mode, button) ->
+            button.isInvisible = cameraState.isRecordingVideo || inSingleCaptureMode
+            button.isEnabled = selectedMode != null && mode != selectedMode &&
+                cameraState == CameraState.IDLE && !inSingleCaptureMode
         }
     }
 }

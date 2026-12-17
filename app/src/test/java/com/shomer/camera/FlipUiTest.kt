@@ -52,7 +52,9 @@ class FlipUiTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun key(code: Int, action: Int) = KeyEvent(action, code)
+    private fun key(code: Int, action: Int, downTime: Long = 1L) = KeyEvent(
+        downTime, downTime + if (action == KeyEvent.ACTION_UP) 1L else 0L, action, code, 0,
+    )
 
     @Test
     fun listDialogMovesAndPicksWithDpadAndSoftKeys() {
@@ -134,8 +136,12 @@ class FlipUiTest {
         val bar = a.findViewById<View>(R.id.settingsSoftBar)
         assertTrue(bar.isShown)
         shot(a.window.decorView, "settings")
-        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
         a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        assertFalse(a.isFinishing)
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, 10L))
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP, 20L))
+        assertFalse(a.isFinishing)
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP, 10L))
         assertTrue(a.isFinishing)
     }
 }
