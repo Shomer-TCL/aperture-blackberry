@@ -1045,35 +1045,43 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             }
         }
 
-        cameraController.flashMode = flashMode.value
+        try {
+            cameraController.flashMode = flashMode.value
 
-        when (imageOutputFormat) {
-            ImageCapture.OUTPUT_FORMAT_RAW_JPEG -> {
-                // Create output options object which contains raw file + metadata
-                val rawOutputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
-                    applicationContext.contentResolver,
-                    ImageCapture.Metadata().apply {
-                        if (!inSingleCaptureMode.value) {
-                            location = this@CameraViewModel.location.value
-                        }
-                    },
-                    "image/x-adobe-dng",
-                    timestamp,
-                )
+            when (imageOutputFormat) {
+                ImageCapture.OUTPUT_FORMAT_RAW_JPEG -> {
+                    // Create output options object which contains raw file + metadata
+                    val rawOutputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
+                        applicationContext.contentResolver,
+                        ImageCapture.Metadata().apply {
+                            if (!inSingleCaptureMode.value) {
+                                location = this@CameraViewModel.location.value
+                            }
+                        },
+                        "image/x-adobe-dng",
+                        timestamp,
+                    )
 
-                cameraController.takePicture(
-                    rawOutputOptions,
+                    cameraController.takePicture(
+                        rawOutputOptions,
+                        outputOptions,
+                        ContextCompat.getMainExecutor(applicationContext),
+                        onImageSavedCallback,
+                    )
+                }
+
+                else -> cameraController.takePicture(
                     outputOptions,
                     ContextCompat.getMainExecutor(applicationContext),
                     onImageSavedCallback,
                 )
             }
-
-            else -> cameraController.takePicture(
-                outputOptions,
-                ContextCompat.getMainExecutor(applicationContext),
-                onImageSavedCallback,
-            )
+        } catch (e: IllegalStateException) {
+            Log.w(LOG_TAG, "Could not start photo capture", e)
+            cameraState.value = CameraState.IDLE
+        } catch (e: SecurityException) {
+            Log.w(LOG_TAG, "Could not start photo capture", e)
+            cameraState.value = CameraState.IDLE
         }
     }
 
