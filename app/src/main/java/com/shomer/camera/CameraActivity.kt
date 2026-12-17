@@ -660,6 +660,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private var hasBoundCameraOnce = false
     private var cameraBindingOwner: Any? = null
+    private var readyCameraConfiguration: CameraConfiguration? = null
 
     private var adjustedViewFinderInGesture = false
     private val gestureDetector by lazy {
@@ -969,7 +970,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     // Ensure flash/torch state is applied now that capture session is active
                     viewModel.cameraController.flashMode = viewModel.flashMode.value
 
-                    // Apply restored manual controls (HDR, ISO, exposure, etc.)
+                    // Re-apply the complete option set when the live session is available.
                     updateManualControls()
 
                     // Issue capture if requested via assistant
@@ -1173,6 +1174,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onStop() {
         cameraBindingOwner = null
+        readyCameraConfiguration = null
         super.onStop()
     }
 
@@ -1969,20 +1971,55 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     @androidx.camera.camera2.interop.ExperimentalCamera2Interop
     private fun updateManualControls() {
+        val cameraConfiguration = readyCameraConfiguration ?: return
         val camera2Control = viewModel.cameraController.camera2CameraControl ?: return
+        val camera2Options = cameraConfiguration.camera2Options
         val builder = CaptureRequestOptions.Builder()
-        // Do not pin AF_MODE here when focus is automatic: Camera2 interop options override
-        // CameraX, so forcing CONTINUOUS_PICTURE turned every tap-to-focus trigger into a
-        // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
-        // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
-        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-        if (isHdrEnabled) {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
-        } else {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+            .setFrameRate(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
+                    else -> null
+                }
+            )
+            .setVideoStabilizationMode(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> when (
+                        cameraConfiguration.enableVideoStabilization
+                    ) {
+                        true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
+                        false -> null
+                    }
+
+                    else -> null
+                }.let { requested ->
+                    (requested ?: VideoStabilizationMode.OFF).takeIf {
+                        cameraConfiguration.camera.supportedVideoStabilizationModes.contains(it)
+                    }
+                }
+            )
+            .setEdgeMode(camera2Options.edgeMode)
+            .setNoiseReductionMode(camera2Options.noiseReductionMode)
+            .setShadingMode(camera2Options.shadingMode)
+            .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
+            .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
+            .setHotPixelMode(camera2Options.hotPixelMode)
+
+        if (cameraConfiguration is CameraConfiguration.Photo) {
+            // Do not pin AF_MODE here when focus is automatic: Camera2 interop options override
+            // CameraX, so forcing CONTINUOUS_PICTURE turned every tap-to-focus trigger into a
+            // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
+            // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            if (isHdrEnabled) {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
+            } else {
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+            }
         }
+        // Camera2 replaces the entire interop option set, so send the bound mode
+        // options and photo-only user controls together.
         camera2Control.setCaptureRequestOptions(builder.build())
     }
 
@@ -2211,6 +2248,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         val bindingOwner = Any()
         cameraBindingOwner = bindingOwner
+        readyCameraConfiguration = null
 
         if (hasBoundCameraOnce) {
             // Show blurred preview
@@ -2413,45 +2451,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 return@launch
             }
 
-            val camera2CameraControl = viewModel.cameraController.camera2CameraControl ?: run {
-                Log.wtf(LOG_TAG, "Camera2CameraControl not available even with camera ready?")
-                return@launch
-            }
-
-            val camera2Options = cameraConfiguration.camera2Options
-
-            // Set Camera2 CaptureRequest options
-            camera2CameraControl.setCaptureRequestOptions(CaptureRequestOptions.Builder()
-                .setFrameRate(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
-                        else -> null
-                    }
-                )
-                .setVideoStabilizationMode(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> when (
-                            cameraConfiguration.enableVideoStabilization
-                        ) {
-                            true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
-                            false -> null
-                        }
-
-                        else -> null
-                    }.let { requested ->
-                        (requested ?: VideoStabilizationMode.OFF).takeIf {
-                            cameraConfiguration.camera.supportedVideoStabilizationModes.contains(it)
-                        }
-                    }
-                )
-                .setEdgeMode(camera2Options.edgeMode)
-                .setNoiseReductionMode(camera2Options.noiseReductionMode)
-                .setShadingMode(camera2Options.shadingMode)
-                .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
-                .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
-                .setHotPixelMode(camera2Options.hotPixelMode)
-                .build()
-            )
+            readyCameraConfiguration = cameraConfiguration
+            updateManualControls()
 
             viewModel.cameraController.flashMode = viewModel.flashMode.value
         }
