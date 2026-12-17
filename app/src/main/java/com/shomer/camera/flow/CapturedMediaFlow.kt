@@ -21,6 +21,15 @@ import com.shomer.camera.query.`in`
 import com.shomer.camera.query.join
 
 class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
+    private val columns = arrayOf(
+        MediaStore.Files.FileColumns._ID,
+        MediaStore.Files.FileColumns.MEDIA_TYPE,
+    ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        arrayOf(MediaStore.MediaColumns.VOLUME_NAME)
+    } else {
+        emptyArray()
+    }
+
     override fun flowCursor() = context.contentResolver.queryFlow(
         MediaStore.Files.getContentUri(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -30,10 +39,7 @@ class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
                 "external"
             }
         ),
-        arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.MEDIA_TYPE,
-        ),
+        columns,
         bundleOf(
             ContentResolver.QUERY_ARG_SQL_SELECTION to listOfNotNull(
                 MediaStore.Files.FileColumns.MEDIA_TYPE `in` listOf(
@@ -50,22 +56,23 @@ class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
         )
     )
 
-    override fun flowData() = flowCursor().mapEachRow(
-        arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.MEDIA_TYPE,
-        )
-    ) { it, indexCache ->
+    override fun flowData() = flowCursor().mapEachRow(columns) { it, indexCache ->
         var i = 0
 
         val id = it.getLong(indexCache[i++])
 
-        val externalContentUri = when (val mediaType = it.getInt(indexCache[i++])) {
+        val mediaType = it.getInt(indexCache[i++])
+        val volume = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            it.getString(indexCache[i]) ?: MediaStore.VOLUME_EXTERNAL
+        } else {
+            "external"
+        }
+        val externalContentUri = when (mediaType) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Images.Media.getContentUri(volume)
 
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Video.Media.getContentUri(volume)
 
             else -> throw Exception("Invalid media type: $mediaType")
         }
