@@ -184,6 +184,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                     imageView.rotation = 0f
                     imageView.scaleX = 1f
                     imageView.setImageURI(uri)
+                    if (imageView.drawable == null) throw IOException("No capture preview drawable")
                 } else {
                     val inputStream = photoInputStream!!
                     val transform = ExifUtils.getTransform(inputStream)

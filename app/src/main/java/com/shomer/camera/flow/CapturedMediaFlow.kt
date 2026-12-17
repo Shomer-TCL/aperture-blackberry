@@ -18,6 +18,7 @@ import com.shomer.camera.query.and
 import com.shomer.camera.query.eq
 import com.shomer.camera.query.`in`
 import com.shomer.camera.query.join
+import kotlinx.coroutines.flow.map
 
 class CapturedMediaFlow(private val context: Context) {
     private val columns = arrayOf(
@@ -56,11 +57,18 @@ class CapturedMediaFlow(private val context: Context) {
     ) { it, indexCache ->
         var i = 0
 
-        val id = it.getLong(indexCache[i++])
+        val idColumn = indexCache[i++]
+        if (it.isNull(idColumn)) return@queryFlow null
+        val id = it.getLong(idColumn)
+        if (id <= 0) return@queryFlow null
 
         val mediaType = it.getInt(indexCache[i++])
         val volume = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            it.getString(indexCache[i]) ?: MediaStore.VOLUME_EXTERNAL
+            // The queried external collection merges volumes. A missing volume cannot
+            // identify an exact item, and must not be substituted with the merged name.
+            it.getString(indexCache[i])?.takeIf { volume ->
+                volume.isNotBlank() && volume != MediaStore.VOLUME_EXTERNAL
+            } ?: return@queryFlow null
         } else {
             "external"
         }
@@ -71,9 +79,9 @@ class CapturedMediaFlow(private val context: Context) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
                 MediaStore.Video.Media.getContentUri(volume)
 
-            else -> throw Exception("Invalid media type: $mediaType")
+            else -> return@queryFlow null
         }
 
         ContentUris.withAppendedId(externalContentUri, id)
-    }
+    }.map { it.filterNotNull() }
 }

@@ -8,6 +8,7 @@ package com.shomer.camera.ext
 import android.content.ContentResolver
 import android.database.ContentObserver
 import android.database.Cursor
+import android.database.SQLException
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -47,7 +48,11 @@ fun <T> ContentResolver.queryFlow(
             } catch (_: SecurityException) {
                 // Access may have changed; wait for another provider notification.
             } catch (_: IllegalArgumentException) {
-                // The provider may no longer support the requested collection.
+                // The provider may no longer support the requested collection or projection.
+            } catch (_: SQLException) {
+                // A transient provider/database failure must not kill the observer.
+            } catch (_: IllegalStateException) {
+                // A provider cursor may have become unusable during the read.
             }
         }
     }
@@ -55,7 +60,15 @@ fun <T> ContentResolver.queryFlow(
     val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refresh()
     }
-    registerContentObserver(uri, true, observer)
+    val registered = try {
+        registerContentObserver(uri, true, observer)
+        true
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+    // A provider can support reading without allowing change notifications.
     refresh()
 
     awaitClose {
@@ -64,6 +77,6 @@ fun <T> ContentResolver.queryFlow(
             active?.cancel()
             active = null
         }
-        unregisterContentObserver(observer)
+        if (registered) unregisterContentObserver(observer)
     }
 }.conflate()
