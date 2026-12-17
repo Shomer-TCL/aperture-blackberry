@@ -47,9 +47,11 @@ sealed interface Preference<T> {
     ) : Preference<T> {
         override fun getValue(
             sharedPreferences: SharedPreferences,
-        ) = when (sharedPreferences.contains(key)) {
-            true -> sharedPreferences.getter()
-            false -> defaultValue
+        ): T = try {
+            if (sharedPreferences.contains(key)) sharedPreferences.getter() else defaultValue
+        } catch (_: ClassCastException) {
+            // A restored value may have been written by an older preference schema.
+            defaultValue
         }
 
         override fun setValue(editor: SharedPreferences.Editor, value: T) {

@@ -1,6 +1,7 @@
 package com.shomer.camera
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
@@ -9,6 +10,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.shomer.camera.models.Preference.Companion.enumPreference
+import com.shomer.camera.models.Preference.Companion.primitivePreference
+import com.shomer.camera.models.CameraMode
 import com.shomer.camera.ui.dialogs.LocationPermissionsDialog
 import com.shomer.camera.ui.dialogs.ShomerListDialog
 import com.shomer.camera.ui.views.CapturePreviewLayout
@@ -82,6 +86,30 @@ class FlipUiTest {
         decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
         ShadowLooper.idleMainLooper()
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun restoredPreferencesWithAnOldStorageTypeUseTypedDefaults() {
+        val prefs = activity().getSharedPreferences("restored-camera-prefs", Context.MODE_PRIVATE)
+        val remember = primitivePreference("remember", true)
+        val mode = enumPreference<CameraMode, String>(
+            "mode", CameraMode.PHOTO,
+            mapOf(CameraMode.PHOTO to "photo", CameraMode.VIDEO to "video", CameraMode.QR to "qr"),
+        )
+        prefs.edit().putString("remember", "old-format").putInt("mode", 1).commit()
+
+        assertTrue(remember.getValue(prefs))
+        assertEquals(CameraMode.PHOTO, mode.getValue(prefs))
+        // Reading defaults does not rewrite restored preferences.
+        assertEquals("old-format", prefs.getString("remember", null))
+        assertEquals(1, prefs.getInt("mode", -1))
+
+        val editor = prefs.edit()
+        remember.setValue(editor, false)
+        mode.setValue(editor, CameraMode.VIDEO)
+        editor.commit()
+        assertFalse(remember.getValue(prefs))
+        assertEquals(CameraMode.VIDEO, mode.getValue(prefs))
     }
 
     @Test
