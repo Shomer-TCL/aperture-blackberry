@@ -2031,8 +2031,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val maxCurr = maxOf(outputBitmap.width, outputBitmap.height)
                 if (maxCurr > maxTarget) {
                     val scale = maxTarget.toFloat() / maxCurr.toFloat()
-                    val targetW = (outputBitmap.width * scale).toInt()
-                    val targetH = (outputBitmap.height * scale).toInt()
+                    val targetW = (outputBitmap.width * scale).toInt().coerceAtLeast(1)
+                    val targetH = (outputBitmap.height * scale).toInt().coerceAtLeast(1)
                     val scaled = Bitmap.createScaledBitmap(outputBitmap, targetW, targetH, true)
                     if (outputBitmap !== scaled) outputBitmap.recycle()
                     outputBitmap = scaled
@@ -2057,8 +2057,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             // 4. Write back upright to URI
-            contentResolver.openOutputStream(uri, "wt")?.use { outputStream ->
-                outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)
+            val output = contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("No output stream for processed photo")
+            output.use { outputStream ->
+                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)) {
+                    throw IOException("Could not encode processed photo")
+                }
             }
             try {
                 contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->

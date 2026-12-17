@@ -1166,12 +1166,16 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     fun onVideoRecordingStateButtonPress() {
-        when (cameraState.value) {
-            CameraState.RECORDING_VIDEO -> videoRecording.value?.pause()
-            CameraState.RECORDING_VIDEO_PAUSED -> videoRecording.value?.resume()
-            else -> error(
-                "videoRecordingStateButton clicked while in invalid state: ${cameraState.value}"
-            )
+        val recording = videoRecording.value ?: return
+        try {
+            when (cameraState.value) {
+                CameraState.RECORDING_VIDEO -> recording.pause()
+                CameraState.RECORDING_VIDEO_PAUSED -> recording.resume()
+                // A queued click may arrive after the recorder has finalized.
+                else -> Unit
+            }
+        } catch (e: IllegalStateException) {
+            Log.w(LOG_TAG, "Video recording state changed before the action", e)
         }
     }
 
