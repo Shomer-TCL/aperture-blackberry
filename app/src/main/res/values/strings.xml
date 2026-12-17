@@ -228,6 +228,7 @@
     <string name="error_unknown_recoverable">A recoverable unknown error has been found. Please report this to the developers.</string>
     <string name="error_unknown_critical">A critical unknown error has been found. Please report this to the developers.</string>
     <string name="error_no_cameras_available">No cameras were found on the device, cannot start the app.</string>
+    <string name="error_camera_initialization">Could not start the camera. Try opening it again.</string>
 
     <!-- Gesture actions -->
     <string name="gesture_action_shutter">Shutter</string>

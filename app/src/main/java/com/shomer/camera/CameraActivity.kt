@@ -101,6 +101,7 @@ import coil3.request.fallback
 import coil3.size.Scale
 import coil3.video.VideoFrameDecoder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2392,7 +2393,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Wait for camera to be ready
         lifecycleScope.launch {
-            viewModel.cameraController.initializationFuture.await()
+            try {
+                viewModel.cameraController.initializationFuture.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (cameraBindingOwner === bindingOwner &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    Log.w(LOG_TAG, "Camera initialization failed", e)
+                    noCamera(R.string.error_camera_initialization)
+                }
+                return@launch
+            }
             // A newer binding or onStop may have invalidated this initialization wait.
             if (cameraBindingOwner !== bindingOwner ||
                 !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -2425,7 +2438,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         }
 
                         else -> null
-                    } ?: VideoStabilizationMode.OFF
+                    }.let { requested ->
+                        (requested ?: VideoStabilizationMode.OFF).takeIf {
+                            cameraConfiguration.camera.supportedVideoStabilizationModes.contains(it)
+                        }
+                    }
                 )
                 .setEdgeMode(camera2Options.edgeMode)
                 .setNoiseReductionMode(camera2Options.noiseReductionMode)
@@ -2781,9 +2798,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     /**
      * Show a toast warning the user that no camera is available and close the activity.
      */
-    private fun noCamera() {
+    private fun noCamera(message: Int = R.string.error_no_cameras_available) {
         Toast.makeText(
-            this, R.string.error_no_cameras_available, Toast.LENGTH_LONG
+            this, message, Toast.LENGTH_LONG
         ).show()
         finish()
     }
