@@ -2609,59 +2609,74 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return
         }
 
-        outputUri?.let {
-            try {
-                val target = contentResolver.openOutputStream(it, "wt")
+        if (outputUri != null) {
+            fun writeCapture(source: InputStream) {
+                val target = contentResolver.openOutputStream(outputUri, "wt")
                     ?: throw IOException("No output stream")
-                target.use { outputStream ->
-                    when (input) {
-                        is InputStream -> input.copyTo(outputStream)
+                target.use { source.copyTo(it) }
+            }
 
-                        is Uri -> contentResolver.openInputStream(input).use { inputStream ->
-                            (inputStream ?: throw IOException("No input stream")).copyTo(outputStream)
+            try {
+                when (input) {
+                    is InputStream -> writeCapture(input)
+
+                    is Uri -> {
+                        // Acquire the saved video before truncating the caller's destination.
+                        val source = contentResolver.openInputStream(input)
+                            ?: throw IOException("No input stream")
+                        source.use {
+                            // If the caller points to the saved item itself, it is already there.
+                            if (input != outputUri) writeCapture(it)
+                        }
+                    }
+
+                    else -> throw IllegalStateException("Input is not Uri or InputStream")
+                }
+                setResult(RESULT_OK)
+            } catch (_: IOException) {
+                Log.e(LOG_TAG, "Failed to copy capture output")
+                setResult(RESULT_CANCELED)
+            } catch (_: RuntimeException) {
+                Log.e(LOG_TAG, "Capture output provider failed")
+                setResult(RESULT_CANCELED)
+            } finally {
+                if (input is InputStream) runCatching { input.close() }
+            }
+        } else {
+            try {
+                val result = Intent().apply {
+                    when (input) {
+                        is InputStream -> {
+                            // No output URI provided; return a downscaled photo inline.
+                            action = "inline-data"
+                            val scaledAndRotatedBitmap = input.use {
+                                val transform = ExifUtils.getTransform(it)
+                                val bitmap = BitmapFactory.decodeStream(it)
+                                    ?: throw IOException("No inline capture bitmap")
+                                bitmap.scale(SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS)
+                                    .transform(transform)
+                            }
+                            putExtra("data", scaledAndRotatedBitmap)
+                        }
+
+                        is Uri -> {
+                            data = input
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            putExtra(MediaStore.EXTRA_OUTPUT, input)
                         }
 
                         else -> throw IllegalStateException("Input is not Uri or InputStream")
                     }
                 }
-
-                setResult(RESULT_OK)
+                setResult(RESULT_OK, result)
             } catch (_: IOException) {
-                Log.e(LOG_TAG, "Failed to copy capture output")
+                Log.e(LOG_TAG, "Failed to decode inline capture result")
                 setResult(RESULT_CANCELED)
-            } catch (_: SecurityException) {
-                Log.e(LOG_TAG, "Capture output access denied")
+            } catch (_: RuntimeException) {
+                Log.e(LOG_TAG, "Failed to prepare inline capture result")
                 setResult(RESULT_CANCELED)
-            } finally {
-                if (input is InputStream) runCatching { input.close() }
             }
-        } ?: setResult(RESULT_OK, Intent().apply {
-            when (input) {
-                is InputStream -> {
-                    // No output URI provided, so return the photo inline as a downscaled Bitmap.
-                    action = "inline-data"
-                    val transform = ExifUtils.getTransform(input)
-                    val bitmap = input.use { BitmapFactory.decodeStream(input) } ?: run {
-                        setResult(RESULT_CANCELED)
-                        finish()
-                        return
-                    }
-                    val scaledAndRotatedBitmap = bitmap.scale(
-                        SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS
-                    ).transform(transform)
-                    putExtra("data", scaledAndRotatedBitmap)
-                }
-
-                is Uri -> {
-                    // We saved the media (video), so return the URI that we saved.
-                    data = input
-                    flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    putExtra(MediaStore.EXTRA_OUTPUT, input)
-                }
-
-                else -> throw IllegalStateException("Input is not Uri or InputStream")
-            }
-        })
+        }
 
         finish()
     }

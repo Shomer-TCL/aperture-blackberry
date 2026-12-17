@@ -7,7 +7,7 @@ package com.shomer.camera.utils
 
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CompletableDeferred
 import com.shomer.camera.ext.permissionsGranted
 
 /**
@@ -17,21 +17,29 @@ class PermissionsChecker(
     private val activity: ComponentActivity,
     private val permissions: Array<String>,
 ) {
-    private val channel = Channel<Boolean>(1)
+    private var pendingRequest: CompletableDeferred<Boolean>? = null
 
     private val activityResultLauncher = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        if (it.isNotEmpty()) {
-            channel.trySend(activity.permissionsGranted(permissions))
-        }
+        val request = pendingRequest
+        pendingRequest = null
+        // An empty Android result can mean the request was interrupted. It must still settle.
+        request?.complete(activity.permissionsGranted(permissions))
     }
 
-    suspend fun requestPermissions() = when (activity.permissionsGranted(permissions)) {
-        true -> true
-        false -> {
+    suspend fun requestPermissions(): Boolean {
+        if (activity.permissionsGranted(permissions)) return true
+        pendingRequest?.let { return it.await() }
+
+        val request = CompletableDeferred<Boolean>()
+        pendingRequest = request
+        try {
             activityResultLauncher.launch(permissions)
-            channel.receive()
+        } catch (_: IllegalStateException) {
+            pendingRequest = null
+            request.complete(false)
         }
+        return request.await()
     }
 }
