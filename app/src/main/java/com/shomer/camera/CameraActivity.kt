@@ -1987,7 +1987,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val x = (outputBitmap.width - size) / 2
                 val y = (outputBitmap.height - size) / 2
                 val square = Bitmap.createBitmap(outputBitmap, x, y, size, size)
-                if (outputBitmap != rawBitmap) outputBitmap.recycle()
+                if (outputBitmap !== square) outputBitmap.recycle()
                 outputBitmap = square
             } else if (currentSelectedRatio == AspectRatio.RATIO_16_9 && !isSquareMode && !is3_2Mode) {
                 val isLandscape = outputBitmap.width >= outputBitmap.height
@@ -1997,7 +1997,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val x = (outputBitmap.width - targetW) / 2
                     val y = (outputBitmap.height - targetH) / 2
                     val cropped169 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
+                    if (outputBitmap !== cropped169) outputBitmap.recycle()
                     outputBitmap = cropped169
                 }
             } else if (is3_2Mode) {
@@ -2008,7 +2008,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val x = (outputBitmap.width - targetW) / 2
                     val y = (outputBitmap.height - targetH) / 2
                     val cropped32 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
+                    if (outputBitmap !== cropped32) outputBitmap.recycle()
                     outputBitmap = cropped32
                 }
             }
@@ -2023,7 +2023,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     val targetW = (outputBitmap.width * scale).toInt()
                     val targetH = (outputBitmap.height * scale).toInt()
                     val scaled = Bitmap.createScaledBitmap(outputBitmap, targetW, targetH, true)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
+                    if (outputBitmap !== scaled) outputBitmap.recycle()
                     outputBitmap = scaled
                 }
             }
@@ -2041,7 +2041,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     colorFilter = ColorMatrixColorFilter(filterMatrix)
                 }
                 canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
-                if (outputBitmap != rawBitmap) outputBitmap.recycle()
+                if (outputBitmap !== filtered) outputBitmap.recycle()
                 outputBitmap = filtered
             }
 
@@ -2537,14 +2537,27 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      */
     private fun sendIntentResultAndExit(input: Any) {
         // The user confirmed the choice
-        var outputUri: Uri? = null
-        if (intent.extras?.containsKey(MediaStore.EXTRA_OUTPUT) == true) {
-            outputUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.extras?.getParcelable(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+        val outputUri = try {
+            val extras = intent.extras
+            if (extras?.containsKey(MediaStore.EXTRA_OUTPUT) == true) {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    extras.getParcelable(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    (extras.get(MediaStore.EXTRA_OUTPUT) as? Uri)
+                }
+                if (uri == null || uri == Uri.EMPTY) {
+                    throw IllegalArgumentException("Invalid capture output URI")
+                }
+                uri
             } else {
-                @Suppress("DEPRECATION")
-                intent.extras?.get(MediaStore.EXTRA_OUTPUT) as Uri
+                null
             }
+        } catch (_: RuntimeException) {
+            if (input is InputStream) runCatching { input.close() }
+            setResult(RESULT_CANCELED)
+            finish()
+            return
         }
 
         outputUri?.let {
@@ -2579,7 +2592,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     // No output URI provided, so return the photo inline as a downscaled Bitmap.
                     action = "inline-data"
                     val transform = ExifUtils.getTransform(input)
-                    val bitmap = input.use { BitmapFactory.decodeStream(input) }
+                    val bitmap = input.use { BitmapFactory.decodeStream(input) } ?: run {
+                        setResult(RESULT_CANCELED)
+                        finish()
+                        return
+                    }
                     val scaledAndRotatedBitmap = bitmap.scale(
                         SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS
                     ).transform(transform)
