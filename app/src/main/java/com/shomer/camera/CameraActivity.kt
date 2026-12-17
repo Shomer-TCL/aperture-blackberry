@@ -57,8 +57,6 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import java.util.Locale
 import android.util.Size
-import kotlinx.coroutines.withContext
-import com.shomer.camera.ext.transform
 import com.shomer.camera.models.QrResult
 import com.google.android.material.card.MaterialCardView
 import androidx.activity.enableEdgeToEdge
@@ -105,6 +103,7 @@ import coil3.video.VideoFrameDecoder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.guava.await
@@ -516,6 +515,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * The currently shown URI.
      */
     private var galleryButtonUri: Uri? = null
+    private var galleryOpenJob: Job? = null
 
     /**
      * Medias captured from secure activity will be stored here
@@ -2469,28 +2469,41 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun openGallery() {
-        lifecycleScope.launch {
-            // secureMediaUris will be cleared if keyguard is unlocked
-            // or none of the items were found.
-            withContext(Dispatchers.IO) {
-                updateSecureMediaUris(keyguardManager.isKeyguardLocked)
+        if (galleryOpenJob?.isActive == true) return
+
+        galleryOpenJob = lifecycleScope.launch {
+            // Capture callbacks and gallery state stay on the main thread. Only query an
+            // immutable snapshot in the background; new captures need their own check.
+            val snapshot = if (keyguardManager.isKeyguardLocked) {
+                secureMediaUris.toList()
+            } else {
+                secureMediaUris.clear()
+                emptyList()
+            }
+            val available = if (snapshot.isEmpty()) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) { snapshot.filter(viewModel::fileExists) }
             }
 
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+
             if (keyguardManager.isKeyguardLocked) {
-                // In this state the only thing we can do is launch a secure review intent
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                    && secureMediaUris.isNotEmpty()
-                ) {
+                val unavailable = snapshot.toSet() - available.toSet()
+                secureMediaUris.removeAll(unavailable)
+                val reviewed = available.filter { it in secureMediaUris }
+                // Only exact, still-tracked items checked for this launch can be shared.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && reviewed.isNotEmpty()) {
                     val intent = Intent(
-                        MediaStore.ACTION_REVIEW_SECURE, secureMediaUris.first()
+                        MediaStore.ACTION_REVIEW_SECURE, reviewed.first()
                     ).apply {
                         flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        if (secureMediaUris.size > 1) {
+                        if (reviewed.size > 1) {
                             clipData = ClipData.newUri(
-                                contentResolver, null, secureMediaUris[1]
+                                contentResolver, null, reviewed[1]
                             ).apply {
-                                for (i in 2 until secureMediaUris.size) {
-                                    addItem(contentResolver, ClipData.Item(secureMediaUris[i]))
+                                for (i in 2 until reviewed.size) {
+                                    addItem(contentResolver, ClipData.Item(reviewed[i]))
                                 }
                             }
                         }
@@ -2500,6 +2513,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         return@launch
                     }
                 }
+            } else {
+                secureMediaUris.clear()
             }
 
             galleryButtonUri?.also { uri ->
@@ -2693,18 +2708,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             item?.let {
                 secureMediaUris.addFirst(it)
             }
-        }
-    }
-
-    /**
-     * If keyguard is not locked, remove any URIs that were stored while in the secure camera state.
-     * Otherwise, remove any URIs that no longer exist.
-     */
-    private fun updateSecureMediaUris(keyguardLocked: Boolean) {
-        if (!keyguardLocked) {
-            secureMediaUris.clear()
-        } else {
-            secureMediaUris.removeIf { !viewModel.fileExists(it) }
         }
     }
 
