@@ -14,6 +14,7 @@
     <string name="flash_button_description">Flash mode</string>
     <string name="flip_camera_button_description">Flip camera</string>
     <string name="gallery_button_description">Gallery</string>
+    <string name="shomer_gallery_check_unavailable">Could not check recent captures. Try again.</string>
     <string name="image_view_description">Image preview</string>
     <string name="capture_preview_unavailable">Could not preview this capture. Try again.</string>
     <string name="shutter_button_description">Shutter</string>

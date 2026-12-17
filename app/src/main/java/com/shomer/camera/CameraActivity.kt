@@ -2523,12 +2523,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             val available = if (snapshot.isEmpty()) {
                 emptyList()
             } else {
-                withContext(Dispatchers.IO) { snapshot.filter(viewModel::fileExists) }
+                withContext(Dispatchers.IO) {
+                    val checked = mutableListOf<Uri>()
+                    for (uri in snapshot) {
+                        when (viewModel.fileExists(uri)) {
+                            true -> checked.add(uri)
+                            false -> Unit
+                            null -> return@withContext null
+                        }
+                    }
+                    checked
+                }
             }
 
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
 
             if (keyguardManager.isKeyguardLocked) {
+                if (available == null) {
+                    // A failed provider read is not deletion; keep the allowlist for retry.
+                    Toast.makeText(this@CameraActivity, R.string.shomer_gallery_check_unavailable,
+                        Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
                 val unavailable = snapshot.toSet() - available.toSet()
                 secureMediaUris.removeAll(unavailable)
                 val reviewed = available.filter { it in secureMediaUris }
