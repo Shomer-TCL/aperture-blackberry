@@ -1758,16 +1758,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     }
                 )
 
-                // Update BlackBerry Top Bar HDR button (only if manual HDR is not active)
-                if (!isHdrEnabled) {
-                    btnBbHdr.setImageResource(
-                        when (photoEffect) {
-                            ExtensionMode.HDR -> R.drawable.ic_hdr_on_white_24dp
-                            ExtensionMode.AUTO -> R.drawable.ic_hdr_auto_white_24dp
-                            else -> R.drawable.ic_hdr_off_white_24dp
-                        }
-                    )
-                }
+                updateHdrIndicator(viewModel.currentCameraConfiguration as? CameraConfiguration.Photo)
             }
         }
 
@@ -2010,17 +2001,31 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
             // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
             builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-            if (isHdrEnabled) {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
-            } else {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+            if (cameraConfiguration.camera.supportsManualHdr) {
+                if (isHdrEnabled) {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
+                } else {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+                }
             }
         }
+        updateHdrIndicator(cameraConfiguration as? CameraConfiguration.Photo)
         // Camera2 replaces the entire interop option set, so send the bound mode
         // options and photo-only user controls together.
         camera2Control.setCaptureRequestOptions(builder.build())
+    }
+
+    private fun updateHdrIndicator(configuration: CameraConfiguration.Photo?) {
+        val manualHdr = configuration?.camera?.supportsManualHdr == true && isHdrEnabled
+        btnBbHdr.setImageResource(
+            when {
+                manualHdr || configuration?.extensionMode == ExtensionMode.HDR -> R.drawable.ic_hdr_on_white_24dp
+                configuration?.extensionMode == ExtensionMode.AUTO -> R.drawable.ic_hdr_auto_white_24dp
+                else -> R.drawable.ic_hdr_off_white_24dp
+            }
+        )
     }
 
     private fun applyFilter(filter: BbFilter) {
@@ -3194,18 +3199,21 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             ) { dialog ->
                 dialog.push(getString(R.string.shomer_menu_capture_mode)) { captureModeItems() }
             }
-            items += ShomerListDialog.Item(
-                getString(R.string.shomer_menu_hdr), onOff(isHdrEnabled)
-            ) { dialog ->
-                isHdrEnabled = !isHdrEnabled
-                btnBbHdr.tag = if (isHdrEnabled) "HDR ON" else "HDR OFF"
-                btnBbHdr.setImageResource(
-                    if (isHdrEnabled) R.drawable.ic_hdr_on_white_24dp
-                    else R.drawable.ic_hdr_off_white_24dp
-                )
-                saveHdrState()
-                updateManualControls()
-                refreshShomerMenuSoon(dialog)
+            val hdrCamera = (viewModel.currentCameraConfiguration as? CameraConfiguration.Photo)?.camera
+            if (hdrCamera?.supportsManualHdr == true) {
+                items += ShomerListDialog.Item(
+                    getString(R.string.shomer_menu_hdr), onOff(isHdrEnabled)
+                ) { dialog ->
+                    val current = viewModel.currentCameraConfiguration as? CameraConfiguration.Photo
+                    if (current?.camera === hdrCamera) {
+                        isHdrEnabled = !isHdrEnabled
+                        btnBbHdr.tag = if (isHdrEnabled) "HDR ON" else "HDR OFF"
+                        saveHdrState()
+                        updateHdrIndicator(current)
+                        updateManualControls()
+                    }
+                    refreshShomerMenuSoon(dialog)
+                }
             }
             items += ShomerListDialog.Item(
                 getString(R.string.shomer_menu_filter), getString(currentBbFilter.titleRes)
