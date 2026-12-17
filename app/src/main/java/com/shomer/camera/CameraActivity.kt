@@ -65,6 +65,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.AspectRatio
+import androidx.camera.core.CameraControl
 import androidx.camera.core.ExperimentalZeroShutterLag
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.MirrorMode
@@ -101,6 +102,7 @@ import coil3.request.fallback
 import coil3.size.Scale
 import coil3.video.VideoFrameDecoder
 import com.google.android.material.snackbar.Snackbar
+import com.google.common.util.concurrent.Futures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -661,6 +663,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var hasBoundCameraOnce = false
     private var cameraBindingOwner: Any? = null
     private var readyCameraConfiguration: CameraConfiguration? = null
+    private var cameraOptionsObserver: Job? = null
 
     private var adjustedViewFinderInGesture = false
     private val gestureDetector by lazy {
@@ -1175,6 +1178,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     override fun onStop() {
         cameraBindingOwner = null
         readyCameraConfiguration = null
+        cameraOptionsObserver?.cancel()
         super.onStop()
     }
 
@@ -2014,7 +2018,31 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         updateHdrIndicator(cameraConfiguration as? CameraConfiguration.Photo)
         // Camera2 replaces the entire interop option set, so send the bound mode
         // options and photo-only user controls together.
-        camera2Control.setCaptureRequestOptions(builder.build())
+        cameraOptionsObserver?.cancel()
+        val bindingOwner = cameraBindingOwner
+        val update = try {
+            camera2Control.setCaptureRequestOptions(builder.build())
+        } catch (e: RuntimeException) {
+            Log.w(LOG_TAG, "Could not submit Camera2 options", e)
+            return
+        }
+        cameraOptionsObserver = lifecycleScope.launch {
+            try {
+                // Superseding this observer must not change the lens's pending request.
+                Futures.nonCancellationPropagating(update).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: CameraControl.OperationCanceledException) {
+                // CameraX can replace a pending request or close the session.
+            } catch (e: Exception) {
+                if (cameraBindingOwner === bindingOwner &&
+                    readyCameraConfiguration === cameraConfiguration &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    Log.w(LOG_TAG, "Camera2 rejected the current options", e)
+                }
+            }
+        }
     }
 
     private fun updateHdrIndicator(configuration: CameraConfiguration.Photo?) {
@@ -2254,6 +2282,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val bindingOwner = Any()
         cameraBindingOwner = bindingOwner
         readyCameraConfiguration = null
+        cameraOptionsObserver?.cancel()
 
         if (hasBoundCameraOnce) {
             // Show blurred preview
