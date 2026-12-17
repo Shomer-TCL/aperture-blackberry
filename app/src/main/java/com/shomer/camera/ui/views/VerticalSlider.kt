@@ -52,7 +52,7 @@ class VerticalSlider @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 val track = track()
                 val trackHeight = track.height()
-                if (trackHeight > 0) {
+                if (trackHeight > 0f && event.y.isFinite()) {
                     val relativeY = (event.y - track.top).coerceIn(0f, trackHeight)
                     progress = (trackHeight - relativeY) / trackHeight
                     onProgressChangedByUser?.invoke(progress)

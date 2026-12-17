@@ -24,6 +24,32 @@ class LocationPermissionsDialog(activity: Activity) : Dialog(activity) {
     }
 
     var onResultCallback: (Boolean) -> Unit = {}
+    private var actionDown: KeyEvent? = null
+    private var resultSent = false
+
+    override fun onStart() {
+        super.onStart()
+        actionDown = null
+        resultSent = false
+    }
+
+    override fun onStop() {
+        actionDown = null
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) actionDown = null
+    }
+
+    private fun finishChoice(enabled: Boolean) {
+        if (resultSent) return
+        resultSent = true
+        actionDown = null
+        dismiss()
+        onResultCallback(enabled)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,18 +58,9 @@ class LocationPermissionsDialog(activity: Activity) : Dialog(activity) {
         setContentView(R.layout.location_permissions_dialog)
         window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        setOnCancelListener {
-            onResultCallback(false)
-        }
-
-        turnOnButton.setOnClickListener {
-            dismiss()
-            onResultCallback(true)
-        }
-        laterButton.setOnClickListener {
-            dismiss()
-            onResultCallback(false)
-        }
+        setOnCancelListener { finishChoice(false) }
+        turnOnButton.setOnClickListener { finishChoice(true) }
+        laterButton.setOnClickListener { finishChoice(false) }
 
         // Shomer: the two buttons sit over the soft keys: left soft key = Later,
         // right soft key (or OK) = Turn on.
@@ -52,10 +69,22 @@ class LocationPermissionsDialog(activity: Activity) : Dialog(activity) {
                 KeyEvent.KEYCODE_SOFT_LEFT -> laterButton
                 KeyEvent.KEYCODE_SOFT_RIGHT,
                 KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_ENTER -> turnOnButton
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> turnOnButton
                 else -> return@setOnKeyListener false
             }
-            if (event.action == KeyEvent.ACTION_UP) button.performClick()
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) actionDown = KeyEvent(event)
+                KeyEvent.ACTION_UP -> {
+                    val down = actionDown
+                    if (down != null && down.keyCode == keyCode && down.deviceId == event.deviceId &&
+                        down.source == event.source && down.downTime == event.downTime
+                    ) {
+                        actionDown = null
+                        if (!event.isCanceled) button.performClick()
+                    }
+                }
+            }
             true
         }
     }
