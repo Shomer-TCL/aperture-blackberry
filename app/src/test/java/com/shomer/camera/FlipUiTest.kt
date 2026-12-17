@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.preference.SwitchPreference
 import com.shomer.camera.models.Preference.Companion.enumPreference
 import com.shomer.camera.models.Preference.Companion.primitivePreference
 import com.shomer.camera.models.CameraMode
@@ -154,6 +155,31 @@ class FlipUiTest {
         decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
         ShadowLooper.idleMainLooper()
         assertFalse(ShadowDialog.getLatestDialog().isShowing)
+    }
+
+    @Test
+    fun rememberEverythingUsesPendingSubSwitchValue() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings)
+            as SettingsActivity.RootSettingsFragment
+        val master = fragment.findPreference<SwitchPreference>("remember_settings")!!
+        val hdr = fragment.findPreference<SwitchPreference>("remember_hdr")!!
+        val format = fragment.findPreference<SwitchPreference>("remember_format_resolution_capture_mode")!!
+        val stabilization = fragment.findPreference<SwitchPreference>("remember_grid_stabilization")!!
+        format.isChecked = true
+        stabilization.isChecked = true
+        hdr.isChecked = true
+        master.isChecked = true
+
+        assertTrue(hdr.callChangeListener(false))
+        assertFalse(master.isChecked)
+        assertTrue(format.isChecked)
+        hdr.isChecked = false // Preference commits this only after the listener returns.
+        assertTrue(hdr.callChangeListener(true))
+        assertTrue(master.isChecked)
+        controller.pause().stop().destroy()
     }
 
     @Test

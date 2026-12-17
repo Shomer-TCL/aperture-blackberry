@@ -295,17 +295,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
 
+    private fun rememberEnabled(key: String): Boolean = try {
+        prefs.getBoolean(key, true)
+    } catch (_: ClassCastException) {
+        true
+    }
+
     private fun restoreRememberedState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        val rememberHdr = prefs.getBoolean("remember_hdr", true)
+        val stored = prefs.all
+        val rememberAll = stored["remember_settings"] as? Boolean ?: true
+        val rememberFormat = stored["remember_format_resolution_capture_mode"] as? Boolean ?: true
+        val rememberHdr = stored["remember_hdr"] as? Boolean ?: true
 
-        if (rememberAll && rememberFormat) {
-            isSquareMode = prefs.getBoolean("last_square_mode", false)
-            is3_2Mode = prefs.getBoolean("last_3_2_mode", false)
+        if (rememberFormat) {
+            isSquareMode = stored["last_square_mode"] as? Boolean ?: false
+            is3_2Mode = !isSquareMode && (stored["last_3_2_mode"] as? Boolean ?: false)
 
-            val resW = prefs.getInt("last_photo_resolution_width", 0)
-            val resH = prefs.getInt("last_photo_resolution_height", 0)
+            val resW = stored["last_photo_resolution_width"] as? Int ?: 0
+            val resH = stored["last_photo_resolution_height"] as? Int ?: 0
             if (resW > 0 && resH > 0) {
                 currentTargetResolution = Size(resW, resH)
                 val mp = (resW.toLong() * resH.toLong()).toFloat() / 1_000_000f
@@ -313,9 +320,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        if (rememberAll && rememberHdr) {
-            isHdrEnabled = prefs.getBoolean("last_hdr_enabled", false)
-            val hdrMode = prefs.getString("last_hdr_mode", null)
+        if (rememberHdr) {
+            isHdrEnabled = stored["last_hdr_enabled"] as? Boolean ?: false
+            val hdrMode = stored["last_hdr_mode"] as? String
             if (hdrMode != null) {
                 btnBbHdr.tag = hdrMode
                 btnBbHdr.setImageResource(
@@ -329,7 +336,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         if (rememberAll) {
-            val filterName = prefs.getString("last_bb_filter", null)
+            val filterName = stored["last_bb_filter"] as? String
             if (filterName != null) {
                 runCatching { BbFilter.valueOf(filterName) }.getOrNull()?.let {
                     currentBbFilter = it
@@ -365,9 +372,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveAspectRatioState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        if (rememberAll && rememberFormat) {
+        if (rememberEnabled("remember_format_resolution_capture_mode")) {
             prefs.edit {
                 putBoolean("last_square_mode", isSquareMode)
                 putBoolean("last_3_2_mode", is3_2Mode)
@@ -376,9 +381,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveResolutionState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        if (rememberAll && rememberFormat) {
+        if (rememberEnabled("remember_format_resolution_capture_mode")) {
             currentTargetResolution?.let { size ->
                 prefs.edit {
                     putInt("last_photo_resolution_width", size.width)
@@ -389,9 +392,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveHdrState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberHdr = prefs.getBoolean("remember_hdr", true)
-        if (rememberAll && rememberHdr) {
+        if (rememberEnabled("remember_hdr")) {
             prefs.edit {
                 putBoolean("last_hdr_enabled", isHdrEnabled)
                 putString("last_hdr_mode", btnBbHdr.tag as? String)
@@ -400,8 +401,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveFilterState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        if (rememberAll) {
+        if (rememberEnabled("remember_settings")) {
             prefs.edit {
                 putString("last_bb_filter", currentBbFilter.name)
             }

@@ -340,7 +340,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     if (!enabled) {
                         resetFormatResolutionCaptureMode(prefs)
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberFormatResolutionCaptureMode, enabled)
                     true
                 }
 
@@ -352,7 +352,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     if (!enabled) {
                         prefs.edit { putBoolean("use_photo_jpeg_ultra_hdr", true) }
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberHdr, enabled)
                     true
                 }
 
@@ -367,18 +367,19 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                             putBoolean("video_stabilization", true)
                         }
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberGridStabilization, enabled)
                     true
                 }
         }
 
-        private fun updateMasterSwitch() {
+        private fun updateMasterSwitch(changed: SwitchPreference, nextValue: Boolean) {
             if (isUpdatingRemember) return
             isUpdatingRemember = true
 
-            val allSubEnabled = rememberFormatResolutionCaptureMode.isChecked &&
-                    rememberHdr.isChecked &&
-                    rememberGridStabilization.isChecked
+            // Preference.OnPreferenceChangeListener is called before the new value is stored.
+            val allSubEnabled = listOf(
+                rememberFormatResolutionCaptureMode, rememberHdr, rememberGridStabilization,
+            ).all { if (it === changed) nextValue else it.isChecked }
             if (rememberSettings.isChecked != allSubEnabled) {
                 rememberSettings.isChecked = allSubEnabled
             }
