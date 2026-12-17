@@ -1105,49 +1105,62 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         viewModelScope.launch {
             delay(delayTime)
 
-            // Start recording
-            videoRecording.value = cameraController.startRecording(
-                outputOptions,
-                videoAudioConfig,
-                cameraExecutor,
-            ) {
-                viewModelScope.launch {
-                    videoRecordEvent.emit(it)
-                }
-
-                when (it) {
-                    is VideoRecordEvent.Start -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO
+            try {
+                // Start recording
+                videoRecording.value = cameraController.startRecording(
+                    outputOptions,
+                    videoAudioConfig,
+                    cameraExecutor,
+                ) {
+                    viewModelScope.launch {
+                        videoRecordEvent.emit(it)
                     }
 
-                    is VideoRecordEvent.Pause -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
-                    }
-
-                    is VideoRecordEvent.Resume -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO
-                    }
-
-                    is VideoRecordEvent.Status -> {
-                        videoRecordingDuration.value = it.recordingStats.recordedDurationNanos
-                    }
-
-                    is VideoRecordEvent.Finalize -> {
-                        cameraSoundsUtils.playStopVideoRecording()
-                        if (it.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
-                            Log.d(
-                                LOG_TAG,
-                                "Video capture succeeded: ${it.outputResults.outputUri}",
-                            )
-
-                            if (!inSingleCaptureMode.value) {
-                                mediaRepository.broadcastNewVideo(it.outputResults.outputUri)
-                            }
+                    when (it) {
+                        is VideoRecordEvent.Start -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO
                         }
-                        cameraState.value = CameraState.IDLE
-                        videoRecording.value = null
+
+                        is VideoRecordEvent.Pause -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
+                        }
+
+                        is VideoRecordEvent.Resume -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO
+                        }
+
+                        is VideoRecordEvent.Status -> {
+                            videoRecordingDuration.value = it.recordingStats.recordedDurationNanos
+                        }
+
+                        is VideoRecordEvent.Finalize -> {
+                            cameraSoundsUtils.playStopVideoRecording()
+                            val uri = it.outputResults.outputUri
+                            if (uri != Uri.EMPTY &&
+                                it.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
+                            ) {
+                                Log.d(
+                                    LOG_TAG,
+                                    "Video capture succeeded: $uri",
+                                )
+
+                                if (!inSingleCaptureMode.value) {
+                                    mediaRepository.broadcastNewVideo(uri)
+                                }
+                            }
+                            cameraState.value = CameraState.IDLE
+                            videoRecording.value = null
+                        }
                     }
                 }
+            } catch (e: IllegalStateException) {
+                Log.w(LOG_TAG, "Could not start video recording", e)
+                videoRecording.value = null
+                cameraState.value = CameraState.IDLE
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "Could not start video recording", e)
+                videoRecording.value = null
+                cameraState.value = CameraState.IDLE
             }
         }
     }
