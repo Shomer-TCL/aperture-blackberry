@@ -23,6 +23,7 @@ import com.shomer.camera.ext.smoothRotate
 import com.shomer.camera.models.MediaType
 import com.shomer.camera.models.Rotation
 import com.shomer.camera.utils.ExifUtils
+import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -129,7 +130,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         return true
     }
 
-    internal fun updateSource(uri: Uri, mediaType: MediaType) {
+    internal fun updateSource(uri: Uri, mediaType: MediaType): Boolean {
         clearPreview()
         this.uri = uri
         this.mediaType = mediaType
@@ -137,10 +138,10 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         imageView.isVisible = mediaType == MediaType.PHOTO
         videoView.isVisible = mediaType == MediaType.VIDEO
 
-        startPreview()
+        return tryStartPreview()
     }
 
-    internal fun updateSource(photoInputStream: InputStream) {
+    internal fun updateSource(photoInputStream: InputStream): Boolean {
         clearPreview()
         this.photoInputStream = photoInputStream
         this.mediaType = MediaType.PHOTO
@@ -148,7 +149,20 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         imageView.isVisible = true
         videoView.isVisible = false
 
-        startPreview()
+        return tryStartPreview()
+    }
+
+    private fun tryStartPreview(): Boolean {
+        try {
+            startPreview()
+            return true
+        } catch (_: IOException) {
+            Log.w(LOG_TAG, "Could not decode capture preview")
+        } catch (_: RuntimeException) {
+            Log.w(LOG_TAG, "Could not initialize capture preview")
+        }
+        clearPreview()
+        return false
     }
 
     fun setScreenRotation(screenRotation: Rotation) {
@@ -176,6 +190,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                     inputStream.mark(Int.MAX_VALUE)
                     val bitmap = BitmapFactory.decodeStream(inputStream)
                     inputStream.reset()
+                    if (bitmap == null) throw IOException("No capture preview bitmap")
                     Log.d(LOG_TAG, "Preview transform=$transform screenRotation=$screenRotation")
                     imageView.rotation =
                         transform.rotation.offset.toFloat() - screenRotation.offset
@@ -189,18 +204,14 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             }
 
             MediaType.VIDEO -> {
-                exoPlayer = ExoPlayer.Builder(context)
-                    .build()
-                    .also {
-                        videoView.player = it
-
-                        it.setMediaItem(MediaItem.fromUri(uri!!))
-
-                        it.playWhenReady = !previewPaused
-                        if (previewPaused) resumePlayer = it
-                        it.seekTo(0)
-                        it.prepare()
-                    }
+                val player = ExoPlayer.Builder(context).build()
+                exoPlayer = player
+                videoView.player = player
+                player.setMediaItem(MediaItem.fromUri(uri!!))
+                player.playWhenReady = !previewPaused
+                if (previewPaused) resumePlayer = player
+                player.seekTo(0)
+                player.prepare()
             }
         }
     }
@@ -233,7 +244,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         exoPlayer = null
         if (player != null) {
             videoView.player = null
-            player.release()
+            runCatching { player.release() }
         }
     }
 

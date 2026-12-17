@@ -2587,9 +2587,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             if (isFinishing || isDestroyed) return@runOnUiThread
             shomerShutterPress = null
             shomerSoftKeyDown = null
-            capturePreviewLayout.updateSource(uri, mediaType)
-            capturePreviewLayout.isVisible = true
-            capturePreviewLayout.focusConfirm()
+            applyCapturePreviewResult(capturePreviewLayout.updateSource(uri, mediaType))
         }
     }
 
@@ -2601,9 +2599,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
             shomerShutterPress = null
             shomerSoftKeyDown = null
-            capturePreviewLayout.updateSource(photoInputStream)
-            capturePreviewLayout.isVisible = true
+            applyCapturePreviewResult(capturePreviewLayout.updateSource(photoInputStream))
+        }
+    }
+
+    private fun applyCapturePreviewResult(ready: Boolean) {
+        capturePreviewLayout.isVisible = ready
+        if (ready) {
             capturePreviewLayout.focusConfirm()
+        } else {
+            Toast.makeText(this, R.string.capture_preview_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 

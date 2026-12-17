@@ -19,10 +19,10 @@ object ShortcutsUtils {
     const val SHORTCUT_ID_QR = "shortcut_qr"
 
     fun registerShortcuts(context: Context) {
-        val shortcutManager = context.getSystemService(ShortcutManager::class.java)
+        val shortcutManager = context.getSystemService(ShortcutManager::class.java) ?: return
         // Shomer: no front camera, so no selfie shortcut (also disable an old pinned one)
         runCatching { shortcutManager.disableShortcuts(listOf(SHORTCUT_ID_SELFIE)) }
-        shortcutManager.dynamicShortcuts = listOf(
+        val shortcuts = listOf(
             ShortcutInfo.Builder(context, SHORTCUT_ID_VIDEO)
                 .setShortLabel(context.getString(R.string.shortcut_video))
                 .setLongLabel(context.getString(R.string.shortcut_video))
@@ -44,5 +44,15 @@ object ShortcutsUtils {
                 )
                 .build()
         )
+        // A locked user or a launcher policy can reject dynamic shortcut changes.
+        try {
+            shortcutManager.dynamicShortcuts = shortcuts
+        } catch (_: IllegalStateException) {
+            // Opening the camera does not depend on launcher shortcuts.
+        } catch (_: IllegalArgumentException) {
+            // The launcher can enforce a smaller shortcut limit.
+        } catch (_: SecurityException) {
+            // The caller or device policy can disallow publication.
+        }
     }
 }
