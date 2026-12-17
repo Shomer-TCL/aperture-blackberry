@@ -36,6 +36,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
     private lateinit var mediaType: MediaType
 
     private var exoPlayer: ExoPlayer? = null
+    private var resumePlayer: ExoPlayer? = null
+    private var previewPaused = true
 
     private val cancelButton by lazy { findViewById<ImageButton>(R.id.cancelButton) }
     private val confirmButton by lazy { findViewById<ImageButton>(R.id.confirmButton) }
@@ -58,12 +60,14 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         }
 
         cancelButton.setOnClickListener {
-            stopPreview()
+            clearPreview()
             onChoiceCallback(null)
         }
         confirmButton.setOnClickListener {
-            stopPreview()
-            onChoiceCallback(uri ?: photoInputStream)
+            val input = uri ?: photoInputStream ?: return@setOnClickListener
+            photoInputStream = null // ownership moves to the callback
+            clearPreview()
+            onChoiceCallback(input)
         }
         // ImageButton makes itself focusable in its constructor, over the XML;
         // the soft keys drive these, so they must never be D-pad stops.
@@ -80,7 +84,17 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
     }
 
     // Shomer: the key-down that started an action, so its key-up is not taken twice.
-    private var shomerDownKey = 0
+    private var shomerDown: KeyEvent? = null
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) shomerDown = null
+    }
+
+    override fun onDetachedFromWindow() {
+        clearPreview()
+        super.onDetachedFromWindow()
+    }
 
     /**
      * Shomer: left soft key = Retake, OK (or the right soft key) = Use. Fires on key-up so the
@@ -100,18 +114,23 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             else -> return false
         }
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) shomerDownKey = event.keyCode
-            KeyEvent.ACTION_UP -> if (shomerDownKey == event.keyCode) {
-                shomerDownKey = 0
-                action.performClick()
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) shomerDown = KeyEvent(event)
+            KeyEvent.ACTION_UP -> {
+                val down = shomerDown
+                if (down != null && down.keyCode == event.keyCode &&
+                    down.deviceId == event.deviceId && down.downTime == event.downTime
+                ) {
+                    shomerDown = null
+                    if (!event.isCanceled) action.performClick()
+                }
             }
         }
         return true
     }
 
     internal fun updateSource(uri: Uri, mediaType: MediaType) {
+        clearPreview()
         this.uri = uri
-        this.photoInputStream = null
         this.mediaType = mediaType
 
         imageView.isVisible = mediaType == MediaType.PHOTO
@@ -121,7 +140,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
     }
 
     internal fun updateSource(photoInputStream: InputStream) {
-        this.uri = null
+        clearPreview()
         this.photoInputStream = photoInputStream
         this.mediaType = MediaType.PHOTO
 
@@ -176,7 +195,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
 
                         it.setMediaItem(MediaItem.fromUri(uri!!))
 
-                        it.playWhenReady = true
+                        it.playWhenReady = !previewPaused
+                        if (previewPaused) resumePlayer = it
                         it.seekTo(0)
                         it.prepare()
                     }
@@ -184,13 +204,35 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         }
     }
 
-    private fun stopPreview() {
-        when (mediaType) {
-            MediaType.PHOTO -> {}
-            MediaType.VIDEO -> {
-                exoPlayer?.release()
-                exoPlayer = null
-            }
+    internal fun pausePreview() {
+        previewPaused = true
+        shomerDown = null
+        exoPlayer?.let { player ->
+            if (player.playWhenReady) resumePlayer = player
+            player.pause()
+        }
+    }
+
+    internal fun resumePreview() {
+        previewPaused = false
+        val player = resumePlayer
+        resumePlayer = null
+        if (player != null && player === exoPlayer) player.play()
+    }
+
+    private fun clearPreview() {
+        shomerDown = null
+        resumePlayer = null
+        uri = null
+        val oldStream = photoInputStream
+        photoInputStream = null
+        oldStream?.let { runCatching { it.close() } }
+        imageView.setImageResource(R.drawable.ic_broken_image)
+        val player = exoPlayer
+        exoPlayer = null
+        if (player != null) {
+            videoView.player = null
+            player.release()
         }
     }
 

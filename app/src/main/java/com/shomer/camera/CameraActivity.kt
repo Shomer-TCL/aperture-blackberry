@@ -166,7 +166,7 @@ import com.shomer.camera.utils.ShortcutsUtils
 import com.shomer.camera.utils.TimeUtils
 import com.shomer.camera.viewmodels.CameraViewModel
 import java.io.ByteArrayInputStream
-import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.reflect.safeCast
@@ -1145,12 +1145,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     override fun onPause() {
+        capturePreviewLayout.pausePreview()
         super.onPause()
         saveAllRememberedState()
     }
 
     override fun onResume() {
         super.onResume()
+        capturePreviewLayout.resumePreview()
         hideSystemBars()
     }
 
@@ -1887,7 +1889,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         runOnUiThread {
                             startShutterAnimation(ShutterAnimation.VideoEnd)
                         }
-                        if (videoRecordEvent.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
+                        if (videoRecordEvent.outputResults.outputUri != Uri.EMPTY &&
+                            videoRecordEvent.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
+                        ) {
                             if (!viewModel.inSingleCaptureMode.value) {
                                 onCapturedMedia(videoRecordEvent.outputResults.outputUri)
                             } else {
@@ -2508,6 +2512,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun openCapturePreview(uri: Uri, mediaType: MediaType) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             capturePreviewLayout.updateSource(uri, mediaType)
             capturePreviewLayout.isVisible = true
             capturePreviewLayout.focusConfirm()
@@ -2516,6 +2521,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun openCapturePreview(photoInputStream: InputStream) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                runCatching { photoInputStream.close() }
+                return@runOnUiThread
+            }
             capturePreviewLayout.updateSource(photoInputStream)
             capturePreviewLayout.isVisible = true
             capturePreviewLayout.focusConfirm()
@@ -2540,14 +2549,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         outputUri?.let {
             try {
-                contentResolver.openOutputStream(it, "wt").use { outputStream ->
+                val target = contentResolver.openOutputStream(it, "wt")
+                    ?: throw IOException("No output stream")
+                target.use { outputStream ->
                     when (input) {
-                        is InputStream -> input.use {
-                            input.copyTo(outputStream!!)
-                        }
+                        is InputStream -> input.copyTo(outputStream)
 
                         is Uri -> contentResolver.openInputStream(input).use { inputStream ->
-                            inputStream!!.copyTo(outputStream!!)
+                            (inputStream ?: throw IOException("No input stream")).copyTo(outputStream)
                         }
 
                         else -> throw IllegalStateException("Input is not Uri or InputStream")
@@ -2555,9 +2564,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
 
                 setResult(RESULT_OK)
-            } catch (exc: FileNotFoundException) {
-                Log.e(LOG_TAG, "Failed to open URI")
+            } catch (_: IOException) {
+                Log.e(LOG_TAG, "Failed to copy capture output")
                 setResult(RESULT_CANCELED)
+            } catch (_: SecurityException) {
+                Log.e(LOG_TAG, "Capture output access denied")
+                setResult(RESULT_CANCELED)
+            } finally {
+                if (input is InputStream) runCatching { input.close() }
             }
         } ?: setResult(RESULT_OK, Intent().apply {
             when (input) {
