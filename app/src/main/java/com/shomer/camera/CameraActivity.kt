@@ -1506,9 +1506,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        launch {
-            viewModel.capturedMedia.collectLatest { capturedMedia ->
-                updateGalleryButton(capturedMedia.firstOrNull(), false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            launch {
+                viewModel.capturedMedia.collectLatest { capturedMedia ->
+                    updateGalleryButton(capturedMedia.firstOrNull(), false)
+                }
             }
         }
 

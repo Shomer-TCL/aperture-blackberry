@@ -11,6 +11,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import androidx.core.os.bundleOf
 import com.shomer.camera.ext.queryFlow
 import com.shomer.camera.query.Query
@@ -18,28 +19,24 @@ import com.shomer.camera.query.and
 import com.shomer.camera.query.eq
 import com.shomer.camera.query.`in`
 import com.shomer.camera.query.join
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 class CapturedMediaFlow(private val context: Context) {
-    private val columns = arrayOf(
-        MediaStore.Files.FileColumns._ID,
-        MediaStore.Files.FileColumns.MEDIA_TYPE,
-    ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        arrayOf(MediaStore.MediaColumns.VOLUME_NAME)
-    } else {
-        emptyArray()
-    }
 
-    fun flowData() = context.contentResolver.queryFlow(
-        MediaStore.Files.getContentUri(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                MediaStore.VOLUME_EXTERNAL
-            } else {
-                // ¯\_(ツ)_/¯
-                "external"
-            }
+    // Older MediaStore versions do not expose ownership. Do not scan unowned rows.
+    fun flowData(): Flow<List<Uri>> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ownedMediaFlow() else emptyFlow()
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun ownedMediaFlow() = context.contentResolver.queryFlow(
+        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.MediaColumns.VOLUME_NAME,
         ),
-        columns,
         bundleOf(
             ContentResolver.QUERY_ARG_SQL_SELECTION to listOfNotNull(
                 MediaStore.Files.FileColumns.MEDIA_TYPE `in` listOf(
@@ -63,15 +60,10 @@ class CapturedMediaFlow(private val context: Context) {
         if (id <= 0) return@queryFlow null
 
         val mediaType = it.getInt(indexCache[i++])
-        val volume = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // The queried external collection merges volumes. A missing volume cannot
-            // identify an exact item, and must not be substituted with the merged name.
-            it.getString(indexCache[i])?.takeIf { volume ->
-                volume.isNotBlank() && volume != MediaStore.VOLUME_EXTERNAL
-            } ?: return@queryFlow null
-        } else {
-            "external"
-        }
+        // A missing volume cannot identify an exact item in the merged collection.
+        val volume = it.getString(indexCache[i])?.takeIf { volume ->
+            volume.isNotBlank() && volume != MediaStore.VOLUME_EXTERNAL
+        } ?: return@queryFlow null
         val externalContentUri = when (mediaType) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
                 MediaStore.Images.Media.getContentUri(volume)
