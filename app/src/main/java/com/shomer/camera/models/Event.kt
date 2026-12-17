@@ -28,6 +28,7 @@ sealed interface Event {
         data class ImageSaved(
             val output: ImageCapture.OutputFileResults,
             val photoOutputStream: ByteArrayOutputStream?,
+            val imageOutputFormat: Int,
         ) : PhotoCaptureStatus
 
         data class Error(

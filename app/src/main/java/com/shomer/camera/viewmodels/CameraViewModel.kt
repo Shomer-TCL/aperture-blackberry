@@ -1031,6 +1031,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     Event.PhotoCaptureStatus.ImageSaved(
                         output,
                         photoOutputStream,
+                        imageOutputFormat,
                     )
                 )
             }

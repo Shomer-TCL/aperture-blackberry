@@ -1204,7 +1204,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                         is Event.PhotoCaptureStatus.ImageSaved -> {
                             val savedUri = event.output.savedUri
-                            if (savedUri != null && (currentBbFilter != BbFilter.NONE || isSquareMode || is3_2Mode || currentSelectedRatio == AspectRatio.RATIO_16_9 || currentTargetResolution != null)) {
+                            // The post-processor encodes plain JPEG; preserve RAW and Ultra HDR.
+                            val canProcessAsJpeg = event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_JPEG ||
+                                event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
+                            if (savedUri != null && canProcessAsJpeg &&
+                                (currentBbFilter != BbFilter.NONE || isSquareMode || is3_2Mode ||
+                                    currentSelectedRatio == AspectRatio.RATIO_16_9 || currentTargetResolution != null)
+                            ) {
                                 processSavedPhoto(savedUri)
                             }
                             if (!viewModel.inSingleCaptureMode.value) {
