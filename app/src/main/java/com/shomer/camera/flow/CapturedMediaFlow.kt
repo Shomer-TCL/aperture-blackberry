@@ -12,7 +12,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.os.bundleOf
-import com.shomer.camera.ext.mapEachRow
 import com.shomer.camera.ext.queryFlow
 import com.shomer.camera.query.Query
 import com.shomer.camera.query.and
@@ -20,7 +19,7 @@ import com.shomer.camera.query.eq
 import com.shomer.camera.query.`in`
 import com.shomer.camera.query.join
 
-class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
+class CapturedMediaFlow(private val context: Context) {
     private val columns = arrayOf(
         MediaStore.Files.FileColumns._ID,
         MediaStore.Files.FileColumns.MEDIA_TYPE,
@@ -30,7 +29,7 @@ class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
         emptyArray()
     }
 
-    override fun flowCursor() = context.contentResolver.queryFlow(
+    fun flowData() = context.contentResolver.queryFlow(
         MediaStore.Files.getContentUri(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MediaStore.VOLUME_EXTERNAL
@@ -54,9 +53,7 @@ class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
             ContentResolver.QUERY_ARG_SQL_SORT_ORDER to
                     "${MediaStore.Files.FileColumns.DATE_ADDED} DESC",
         )
-    )
-
-    override fun flowData() = flowCursor().mapEachRow(columns) { it, indexCache ->
+    ) { it, indexCache ->
         var i = 0
 
         val id = it.getLong(indexCache[i++])
@@ -77,6 +74,6 @@ class CapturedMediaFlow(private val context: Context) : QueryFlow<Uri> {
             else -> throw Exception("Invalid media type: $mediaType")
         }
 
-        return@mapEachRow ContentUris.withAppendedId(externalContentUri, id)
+        ContentUris.withAppendedId(externalContentUri, id)
     }
 }
