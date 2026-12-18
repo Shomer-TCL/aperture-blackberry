@@ -2616,19 +2616,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val reviewed = available.filter { it in secureMediaUris }
                 // Only exact, still-tracked items checked for this launch can be shared.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && reviewed.isNotEmpty()) {
-                    val intent = Intent(
-                        MediaStore.ACTION_REVIEW_SECURE, reviewed.first()
-                    ).apply {
-                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        if (reviewed.size > 1) {
-                            clipData = ClipData.newUri(
-                                contentResolver, null, reviewed[1]
-                            ).apply {
-                                for (i in 2 until reviewed.size) {
-                                    addItem(contentResolver, ClipData.Item(reviewed[i]))
+                    val intent = try {
+                        Intent(MediaStore.ACTION_REVIEW_SECURE, reviewed.first()).apply {
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            if (reviewed.size > 1) {
+                                clipData = ClipData.newUri(
+                                    contentResolver, null, reviewed[1]
+                                ).apply {
+                                    for (i in 2 until reviewed.size) {
+                                        addItem(contentResolver, ClipData.Item(reviewed[i]))
+                                    }
                                 }
                             }
                         }
+                    } catch (_: RuntimeException) {
+                        // ClipData consults the provider again for MIME metadata.
+                        Toast.makeText(this@CameraActivity, R.string.shomer_gallery_check_unavailable,
+                            Toast.LENGTH_SHORT).show()
+                        return@launch
                     }
                     runCatching {
                         startActivity(intent)
@@ -3085,7 +3090,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private fun onShomerShutterDown(event: KeyEvent?) {
         if (event == null || event.repeatCount != 0) return
         shomerShutterPress = null
-        if (cancelShomerCountdown()) return
+        if (event.isCanceled || cancelShomerCountdown()) return
 
         val mode = viewModel.cameraMode.value
         if (mode == CameraMode.VIDEO) {
@@ -3503,7 +3508,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
         ) {
             // Require an initial press on this screen before acting on key-up.
-            if (event != null && event.repeatCount == 0) shomerSoftKeyDown = KeyEvent(event)
+            if (event != null && event.repeatCount == 0) {
+                shomerSoftKeyDown = if (event.isCanceled) null else KeyEvent(event)
+            }
             return true
         }
 

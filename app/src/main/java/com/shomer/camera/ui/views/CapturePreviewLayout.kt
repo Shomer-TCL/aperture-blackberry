@@ -110,9 +110,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
     internal fun handleShomerKey(event: KeyEvent): Boolean {
         // A different physical key pressed during a preview gesture cancels that gesture.
         // Directional keys are still consumed and Back still goes to the Activity.
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            shomerDown?.keyCode != event.keyCode
-        ) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             shomerDown = null
         }
         val action = when (event.keyCode) {
@@ -128,7 +126,9 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             else -> return false
         }
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) shomerDown = KeyEvent(event)
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) {
+                shomerDown = KeyEvent(event)
+            }
             KeyEvent.ACTION_UP -> {
                 val down = shomerDown
                 if (down != null && down.keyCode == event.keyCode &&
