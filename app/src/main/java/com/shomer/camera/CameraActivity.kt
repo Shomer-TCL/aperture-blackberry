@@ -250,8 +250,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             val w = maxOf(it.width, it.height).toFloat()
             val h = minOf(it.width, it.height).toFloat()
             abs((w / h) - (4f / 3f)) < 0.05f
-        }.ifEmpty {
-            listOf(Size(4032, 3024), Size(3264, 2448), Size(2560, 1920), Size(1920, 1440))
         }
 
         return when {
@@ -297,7 +295,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private var currentTargetResolution: Size? = null
-    private var currentResolutionLabel: String = "12 MP"
+    private var currentResolutionLabel: String? = null
 
     private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
 
@@ -381,8 +379,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun saveResolutionState() {
         if (rememberEnabled("remember_format_resolution_capture_mode")) {
-            currentTargetResolution?.let { size ->
-                prefs.edit {
+            val size = currentTargetResolution
+            prefs.edit {
+                if (size == null) {
+                    remove("last_photo_resolution_width")
+                    remove("last_photo_resolution_height")
+                } else {
                     putInt("last_photo_resolution_width", size.width)
                     putInt("last_photo_resolution_height", size.height)
                 }
@@ -2388,7 +2390,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         isSquareMode,
                         is3_2Mode,
                         cameraConfiguration.camera.supportedPhotoResolutions,
-                    ).find { it.size == outputSize }?.captureSize ?: outputSize
+                    ).find { it.size == outputSize }?.captureSize
                 }
                 if (targetRes != null) {
                     resBuilder.setResolutionStrategy(
@@ -3269,7 +3271,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 dialog.push(getString(R.string.shomer_menu_aspect_ratio)) { aspectRatioItems() }
             }
             items += ShomerListDialog.Item(
-                getString(R.string.shomer_menu_resolution), currentResolutionLabel
+                getString(R.string.shomer_menu_resolution),
+                currentResolutionLabel ?: getString(R.string.shomer_value_auto),
             ) { dialog ->
                 dialog.push(getString(R.string.shomer_menu_resolution)) { resolutionItems() }
             }
@@ -3431,10 +3434,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 )
                 saveAspectRatioState()
 
-                val resList = getAvailableResolutions(ratio, square, threeTwo)
-                (resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull())?.let {
-                    currentTargetResolution = it.size
-                    currentResolutionLabel = it.label
+                if (currentTargetResolution != null) {
+                    val resList = getAvailableResolutions(ratio, square, threeTwo)
+                    val option = resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull()
+                    currentTargetResolution = option?.size
+                    currentResolutionLabel = option?.label
                     saveResolutionState()
                 }
 
@@ -3446,8 +3450,19 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun resolutionItems(): List<ShomerListDialog.Item> {
         val resList = getAvailableResolutions(currentSelectedRatio, isSquareMode, is3_2Mode)
-        val selected = resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull()
-        return resList.map { option ->
+        val selected = resList.find { it.size == currentTargetResolution }
+        val automatic = ShomerListDialog.Item(
+            getString(R.string.shomer_value_auto), marked = currentTargetResolution == null,
+        ) { dialog ->
+            if (currentTargetResolution != null) {
+                currentTargetResolution = null
+                currentResolutionLabel = null
+                saveResolutionState()
+                viewModel.rebindPhotoResolution()
+            }
+            dialog.pop()
+        }
+        return listOf(automatic) + resList.map { option ->
             ShomerListDialog.Item(option.label, option.mp, marked = option == selected) { dialog ->
                 currentTargetResolution = option.size
                 currentResolutionLabel = option.label
