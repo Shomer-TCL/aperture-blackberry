@@ -65,6 +65,7 @@ class LocationPermissionsDialog(activity: Activity) : Dialog(activity) {
         // Shomer: the two buttons sit over the soft keys: left soft key = Later,
         // right soft key (or OK) = Turn on.
         setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) actionDown = null
             val button = when (keyCode) {
                 KeyEvent.KEYCODE_SOFT_LEFT -> laterButton
                 KeyEvent.KEYCODE_SOFT_RIGHT,
@@ -74,7 +75,7 @@ class LocationPermissionsDialog(activity: Activity) : Dialog(activity) {
                 else -> return@setOnKeyListener false
             }
             when (event.action) {
-                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) actionDown = KeyEvent(event)
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) actionDown = KeyEvent(event)
                 KeyEvent.ACTION_UP -> {
                     val down = actionDown
                     if (down != null && down.keyCode == keyCode && down.deviceId == event.deviceId &&

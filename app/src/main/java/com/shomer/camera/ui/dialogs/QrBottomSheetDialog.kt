@@ -168,11 +168,12 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
         behavior.skipCollapsed = true
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
         setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) softKeyDown = null
             if (keyCode != KeyEvent.KEYCODE_SOFT_LEFT && keyCode != KeyEvent.KEYCODE_SOFT_RIGHT) {
                 return@setOnKeyListener false
             }
             when (event.action) {
-                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) softKeyDown = KeyEvent(event)
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) softKeyDown = KeyEvent(event)
                 KeyEvent.ACTION_UP -> {
                     val down = softKeyDown
                     if (down != null && down.keyCode == keyCode && down.deviceId == event.deviceId &&
