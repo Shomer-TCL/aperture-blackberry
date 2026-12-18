@@ -544,6 +544,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val ivQrChipClose by lazy { findViewById<View>(R.id.ivQrChipClose) }
     private var currentLiveQrResult: QrResult? = null
 
+    private fun actionableLiveQrResult() =
+        currentLiveQrResult?.takeIf { it === viewModel.liveQrResult.value }
+
     private fun updateLiveQrChip(qrResult: QrResult?) {
         val chipView = liveQrChipContainer ?: run {
             Log.w(LOG_TAG, "updateLiveQrChip: liveQrChipContainer is null!")
@@ -625,7 +628,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnClickListener {
-            if (currentLiveQrResult !== qrResult) return@setOnClickListener
+            if (actionableLiveQrResult() !== qrResult) return@setOnClickListener
             if (firstAction?.pendingIntent != null) {
                 try {
                     firstAction.pendingIntent.sendWithBalAllowed()
@@ -638,13 +641,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnLongClickListener {
-            if (currentLiveQrResult !== qrResult) return@setOnLongClickListener false
+            if (actionableLiveQrResult() !== qrResult) return@setOnLongClickListener false
             qrBottomSheetDialog.setQrResult(qrResult)
             true
         }
 
         ivQrChipClose.setOnClickListener {
-            if (currentLiveQrResult !== qrResult) return@setOnClickListener
+            if (actionableLiveQrResult() !== qrResult) return@setOnClickListener
             viewModel.onQrDialogDismissed()
             updateLiveQrChip(null)
         }
@@ -2995,7 +2998,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // Shomer: the soft-key menu, when open
     private var shomerMenu: ShomerListDialog? = null
 
-    private data class ShomerShutterPress(val down: KeyEvent, val mode: CameraMode)
+    private data class ShomerShutterPress(
+        val down: KeyEvent,
+        val mode: CameraMode,
+        val qrResult: QrResult?,
+    )
 
     private fun KeyEvent.matchesShomerRelease(up: KeyEvent) = keyCode == up.keyCode &&
         deviceId == up.deviceId && source == up.source && downTime == up.downTime
@@ -3099,7 +3106,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
             return
         }
-        shomerShutterPress = ShomerShutterPress(KeyEvent(event), mode)
+        shomerShutterPress = ShomerShutterPress(
+            KeyEvent(event), mode, if (mode == CameraMode.QR) actionableLiveQrResult() else null
+        )
     }
 
     private fun onShomerShutterUp(event: KeyEvent?) {
@@ -3108,7 +3117,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         shomerShutterPress = null
         if (event.isCanceled || press.mode != viewModel.cameraMode.value) return
         when (viewModel.cameraMode.value) {
-            CameraMode.QR -> handleQrOk()
+            CameraMode.QR -> handleQrOk(press.qrResult)
             CameraMode.PHOTO -> if (viewModel.isShutterButtonEnabled.value) {
                 shutterButton.performClick()
             }
@@ -3462,20 +3471,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     /**
      * Shomer: OK in QR mode acts on the code in view.
      */
-    private fun handleQrOk() {
-        val qrResult = currentLiveQrResult ?: viewModel.liveQrResult.value
+    private fun handleQrOk(qrResult: QrResult?) {
+        // OK belongs to the code shown when the press began, not its replacement.
+        if (qrResult !== actionableLiveQrResult()) return
         if (qrResult == null) {
             Toast.makeText(this, R.string.shomer_qr_no_code, Toast.LENGTH_SHORT).show()
             return
         }
 
-        val firstAction = qrResult.actions.firstOrNull { it.pendingIntent != null }
+        val firstAction = qrResult.actions.firstOrNull()
         val copyText = qrResult.copyText
-            ?: qrResult.text.takeIf { firstAction == null }
+            ?: qrResult.text.takeIf { firstAction?.pendingIntent == null }
 
         if (copyText != null) {
-            val clipboardManager = getSystemService(ClipboardManager::class.java)
-            clipboardManager?.setPrimaryClip(ClipData.newPlainText("QR", copyText))
+            val clipboardManager = getSystemService(ClipboardManager::class.java) ?: return
+            try {
+                clipboardManager.setPrimaryClip(ClipData.newPlainText("QR", copyText))
+            } catch (_: RuntimeException) {
+                // A denied clipboard write is not a successful copy.
+                return
+            }
             Toast.makeText(this, R.string.shomer_qr_copied, Toast.LENGTH_SHORT).show()
             return
         }
