@@ -9,7 +9,6 @@ import android.graphics.ColorMatrix
 import android.util.Size
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
 import java.io.ByteArrayOutputStream
 
 /**
@@ -47,8 +46,6 @@ sealed interface Event {
             val processing: PhotoProcessing,
         ) : PhotoCaptureStatus
 
-        data class Error(
-            val exception: ImageCaptureException,
-        ) : PhotoCaptureStatus
+        data object Error : PhotoCaptureStatus
     }
 }

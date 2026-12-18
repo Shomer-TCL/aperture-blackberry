@@ -17,6 +17,7 @@
     <string name="shomer_gallery_check_unavailable">Could not check recent captures. Try again.</string>
     <string name="image_view_description">Image preview</string>
     <string name="capture_preview_unavailable">Could not preview this capture. Try again.</string>
+    <string name="photo_capture_failed">Could not take the photo. Try again.</string>
     <string name="shutter_button_description">Shutter</string>
     <string name="video_recording_state_button_description">Pause/resume video recording</string>
 

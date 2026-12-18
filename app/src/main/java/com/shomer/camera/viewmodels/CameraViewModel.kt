@@ -1042,10 +1042,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             }
 
             override fun onError(exc: ImageCaptureException) {
-                emitEvent(Event.PhotoCaptureStatus.Error(exc))
-
                 Log.e(LOG_TAG, "Photo capture failed", exc)
                 cameraState.value = CameraState.IDLE
+                emitEvent(Event.PhotoCaptureStatus.Error)
             }
         }
 
@@ -1083,9 +1082,11 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         } catch (e: IllegalStateException) {
             Log.w(LOG_TAG, "Could not start photo capture", e)
             cameraState.value = CameraState.IDLE
+            emitEvent(Event.PhotoCaptureStatus.Error)
         } catch (e: SecurityException) {
             Log.w(LOG_TAG, "Could not start photo capture", e)
             cameraState.value = CameraState.IDLE
+            emitEvent(Event.PhotoCaptureStatus.Error)
         }
     }
 

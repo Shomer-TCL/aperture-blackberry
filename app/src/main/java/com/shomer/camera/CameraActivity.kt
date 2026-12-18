@@ -1272,8 +1272,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                             }
                         }
 
-                        is Event.PhotoCaptureStatus.Error -> {
-                            // Do nothing
+                        Event.PhotoCaptureStatus.Error -> {
+                            if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                Toast.makeText(this@CameraActivity, R.string.photo_capture_failed,
+                                    Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
