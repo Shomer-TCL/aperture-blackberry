@@ -2780,10 +2780,31 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                             action = "inline-data"
                             val scaledAndRotatedBitmap = input.use {
                                 val transform = ExifUtils.getTransform(it)
-                                val bitmap = BitmapFactory.decodeStream(it)
-                                    ?: throw IOException("No inline capture bitmap")
-                                bitmap.scale(SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS)
-                                    .transform(transform)
+                                // The preview supplies a rewindable stream. Sample from bounds
+                                // before decoding so an inline result never needs full-size pixels.
+                                it.mark(Int.MAX_VALUE)
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeStream(it, null, bounds)
+                                it.reset()
+                                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                                    throw IOException("No inline capture dimensions")
+                                }
+                                val sample = Integer.highestOneBit(
+                                    (maxOf(bounds.outWidth, bounds.outHeight) /
+                                        SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS).coerceAtLeast(1)
+                                )
+                                val decoded = BitmapFactory.decodeStream(
+                                    it, null, BitmapFactory.Options().apply { inSampleSize = sample }
+                                ) ?: throw IOException("No inline capture bitmap")
+                                var scaled = decoded
+                                var result: Bitmap? = null
+                                try {
+                                    scaled = decoded.scale(SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS)
+                                    scaled.transform(transform).also { result = it }
+                                } finally {
+                                    if (decoded !== scaled && decoded !== result) decoded.recycle()
+                                    if (scaled !== result) scaled.recycle()
+                                }
                             }
                             putExtra("data", scaledAndRotatedBitmap)
                         }
