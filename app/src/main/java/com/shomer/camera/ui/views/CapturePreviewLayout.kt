@@ -108,6 +108,13 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
      * camera screen behind never sees a stray key-up. Back is left to the activity (leave).
      */
     internal fun handleShomerKey(event: KeyEvent): Boolean {
+        // A different physical key pressed during a preview gesture cancels that gesture.
+        // Directional keys are still consumed and Back still goes to the Activity.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            shomerDown?.keyCode != event.keyCode
+        ) {
+            shomerDown = null
+        }
         val action = when (event.keyCode) {
             KeyEvent.KEYCODE_SOFT_LEFT -> cancelButton
             KeyEvent.KEYCODE_DPAD_CENTER,
