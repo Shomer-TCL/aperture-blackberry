@@ -16,11 +16,9 @@ import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.shareIn
 import com.shomer.camera.ext.permissionGranted
 import com.shomer.camera.models.Camera
@@ -69,28 +67,11 @@ class CameraRepository(
         }
     }
 
-    /**
-     * List of external cameras. These will change once the user connects or disconnects a camera.
-     */
-    private val externalCameras = suspend {
-        cameraProvider.availableCameraInfos
-            .filter { cameraXCameraInfo ->
-                cameraXCameraInfo.lensFacing == CameraSelector.LENS_FACING_EXTERNAL
-            }
-            .mapToCamera()
-    }.asFlow()
-        .flowOn(Dispatchers.IO)
-        .shareIn(
-            scope = coroutineScope,
-            started = SharingStarted.WhileSubscribed(),
-            replay = 1,
-        )
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val cameras = externalCameras.mapLatest { _ ->
-        // Shomer: external (USB) cameras are not used either, back cameras only
+    val cameras = suspend {
+        // Shomer exposes only internal back cameras. Do not probe metadata for USB
+        // cameras that cannot participate in selection or binding.
         internalCameras.filter { it.cameraFacing == CameraFacing.BACK }
-    }
+    }.asFlow()
         .flowOn(Dispatchers.IO)
         .shareIn(
             scope = coroutineScope,
