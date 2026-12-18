@@ -21,11 +21,11 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
-fun <T> ContentResolver.queryFlow(
+fun <T : Any> ContentResolver.queryFirstMappedRowFlow(
     uri: Uri,
     projection: Array<String>,
     queryArgs: Bundle? = Bundle(),
-    mapRow: (Cursor, Array<Int>) -> T,
+    mapRow: (Cursor, Array<Int>) -> T?,
 ) = callbackFlow {
     val lock = Any()
     val pending = Channel<CancellationSignal>(Channel.CONFLATED)
@@ -50,8 +50,16 @@ fun <T> ContentResolver.queryFlow(
             val isCurrent = synchronized(lock) { !closed && latest === signal }
             if (!isCurrent) continue
             try {
-                // Send only mapped data; the cursor is closed even on a stale or dropped result.
-                val value = query(uri, projection, queryArgs, signal).mapEachRow(projection, mapRow)
+                // The thumbnail needs only the first usable item in the provider's order.
+                val value = query(uri, projection, queryArgs, signal)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use emptyList<T>()
+                    val indices = projection.map(cursor::getColumnIndexOrThrow).toTypedArray()
+                    do {
+                        signal.throwIfCanceled()
+                        mapRow(cursor, indices)?.let { return@use listOf(it) }
+                    } while (cursor.moveToNext())
+                    emptyList()
+                } ?: emptyList()
                 synchronized(lock) {
                     if (!closed && latest === signal) trySend(value)
                 }

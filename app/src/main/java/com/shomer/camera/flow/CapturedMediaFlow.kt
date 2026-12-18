@@ -13,7 +13,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.os.bundleOf
-import com.shomer.camera.ext.queryFlow
+import com.shomer.camera.ext.queryFirstMappedRowFlow
 import com.shomer.camera.query.Query
 import com.shomer.camera.query.and
 import com.shomer.camera.query.eq
@@ -21,7 +21,6 @@ import com.shomer.camera.query.`in`
 import com.shomer.camera.query.join
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
 
 class CapturedMediaFlow(private val context: Context) {
 
@@ -30,7 +29,7 @@ class CapturedMediaFlow(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ownedMediaFlow() else emptyFlow()
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun ownedMediaFlow() = context.contentResolver.queryFlow(
+    private fun ownedMediaFlow() = context.contentResolver.queryFirstMappedRowFlow(
         MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
         arrayOf(
             MediaStore.Files.FileColumns._ID,
@@ -55,15 +54,15 @@ class CapturedMediaFlow(private val context: Context) {
         var i = 0
 
         val idColumn = indexCache[i++]
-        if (it.isNull(idColumn)) return@queryFlow null
+        if (it.isNull(idColumn)) return@queryFirstMappedRowFlow null
         val id = it.getLong(idColumn)
-        if (id <= 0) return@queryFlow null
+        if (id <= 0) return@queryFirstMappedRowFlow null
 
         val mediaType = it.getInt(indexCache[i++])
         // A missing volume cannot identify an exact item in the merged collection.
         val volume = it.getString(indexCache[i])?.takeIf { volume ->
             volume.isNotBlank() && volume != MediaStore.VOLUME_EXTERNAL
-        } ?: return@queryFlow null
+        } ?: return@queryFirstMappedRowFlow null
         val externalContentUri = when (mediaType) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
                 MediaStore.Images.Media.getContentUri(volume)
@@ -71,9 +70,9 @@ class CapturedMediaFlow(private val context: Context) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
                 MediaStore.Video.Media.getContentUri(volume)
 
-            else -> return@queryFlow null
+            else -> return@queryFirstMappedRowFlow null
         }
 
         ContentUris.withAppendedId(externalContentUri, id)
-    }.map { it.filterNotNull() }
+    }
 }
