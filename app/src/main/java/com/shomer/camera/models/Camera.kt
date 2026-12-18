@@ -123,7 +123,7 @@ class Camera private constructor(
     }
 
     private val supportedVideoDynamicRanges by lazy {
-        videoCapabilities.supportedDynamicRanges.map {
+        videoCapabilities.supportedDynamicRanges.mapNotNull {
             VideoDynamicRange.fromDynamicRange(it)
         }
     }
