@@ -255,6 +255,7 @@ class ShomerListDialog(
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val isUp = event.action == KeyEvent.ACTION_UP
+        if (isDown && event.repeatCount == 0) actionKeyDown = null
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -267,7 +268,7 @@ class ShomerListDialog(
 
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE -> {
-                if (isDown && event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0 && !event.isCanceled) {
                     actionKeyDown = KeyEvent(event)
                 } else if (isUp && takeActionKeyUp(event)) {
                     currentItems.getOrNull(pages.last().cursor)?.let { item ->
@@ -280,7 +281,7 @@ class ShomerListDialog(
             }
 
             KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BACK -> {
-                if (isDown && event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0 && !event.isCanceled) {
                     actionKeyDown = KeyEvent(event)
                 } else if (isUp && takeActionKeyUp(event)) {
                     pop()
