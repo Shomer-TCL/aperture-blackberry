@@ -2105,32 +2105,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             own(rawBitmap)
             var outputBitmap = own(rawBitmap.transform(transform))
 
-            // 1. Crop according to active aspect ratio from full 4:3 sensor capture
-            if (processing.square) {
-                val size = minOf(outputBitmap.width, outputBitmap.height)
-                val x = (outputBitmap.width - size) / 2
-                val y = (outputBitmap.height - size) / 2
-                val square = Bitmap.createBitmap(outputBitmap, x, y, size, size)
-                outputBitmap = own(square)
-            } else if (processing.aspectRatio == AspectRatio.RATIO_16_9 && !processing.cropThreeByTwo) {
-                val isLandscape = outputBitmap.width >= outputBitmap.height
-                val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 9) / 16
-                val targetH = if (isLandscape) (outputBitmap.width * 9) / 16 else outputBitmap.height
-                if (targetW <= outputBitmap.width && targetH <= outputBitmap.height) {
-                    val x = (outputBitmap.width - targetW) / 2
-                    val y = (outputBitmap.height - targetH) / 2
-                    val cropped169 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    outputBitmap = own(cropped169)
-                }
-            } else if (processing.cropThreeByTwo) {
-                val isLandscape = outputBitmap.width >= outputBitmap.height
-                val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 2) / 3
-                val targetH = if (isLandscape) (outputBitmap.width * 2) / 3 else outputBitmap.height
-                if (targetW <= outputBitmap.width && targetH <= outputBitmap.height) {
-                    val x = (outputBitmap.width - targetW) / 2
-                    val y = (outputBitmap.height - targetH) / 2
-                    val cropped32 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    outputBitmap = own(cropped32)
+            // CameraX prefers 4:3 but may return a different native aspect ratio.
+            val cropRatio = when {
+                processing.square -> 1 to 1
+                processing.cropThreeByTwo -> 3 to 2
+                processing.aspectRatio == AspectRatio.RATIO_16_9 -> 16 to 9
+                else -> null
+            }
+            cropRatio?.let { (ratioLong, ratioShort) ->
+                val width = outputBitmap.width
+                val height = outputBitmap.height
+                val sourceLong = maxOf(width, height)
+                val sourceShort = minOf(width, height)
+                val targetLong = minOf(sourceLong.toLong(), sourceShort.toLong() * ratioLong / ratioShort)
+                    .toInt().coerceAtLeast(1)
+                val targetShort = minOf(sourceShort.toLong(), sourceLong.toLong() * ratioShort / ratioLong)
+                    .toInt().coerceAtLeast(1)
+                val targetW = if (width >= height) targetLong else targetShort
+                val targetH = if (width >= height) targetShort else targetLong
+                if (targetW != width || targetH != height) {
+                    val x = (width - targetW) / 2
+                    val y = (height - targetH) / 2
+                    outputBitmap = own(Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH))
                 }
             }
 
