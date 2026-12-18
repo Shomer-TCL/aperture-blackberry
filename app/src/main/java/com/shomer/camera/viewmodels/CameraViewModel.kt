@@ -1643,7 +1643,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
             CameraConfiguration.Photo(
                 camera = camera,
-                extensionMode = preferencesRepository.photoEffect.value,
+                extensionMode = preferencesRepository.photoEffect.value.takeIf {
+                    camera.supportsExtensionMode(it)
+                } ?: ExtensionMode.NONE,
                 camera2Options = buildPhotoCamera2Options(camera, photoCaptureMode),
                 photoCaptureMode = photoCaptureMode,
                 photoAspectRatio = preferencesRepository.photoAspectRatio.value,
