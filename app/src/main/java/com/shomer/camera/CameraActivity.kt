@@ -111,6 +111,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1271,6 +1272,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.cameraConfiguration.collectLatest { cameraConfiguration ->
+                // STARTED collection can replay during an in-flight capture or recording.
+                // Keep the current binding until it is safe to apply the latest configuration.
+                viewModel.cameraState.first { it == CameraState.IDLE }
                 bindCameraUseCases(cameraConfiguration)
             }
         }
