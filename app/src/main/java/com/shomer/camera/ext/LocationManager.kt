@@ -39,7 +39,7 @@ fun LocationManager.locationFlow(
         }
 
         val isMoreAccurate = currentLocation?.let {
-            it.accuracy < location.accuracy
+            location.hasAccuracy() && (!it.hasAccuracy() || location.accuracy < it.accuracy)
         } ?: true
 
         if (!isMoreAccurate) {
