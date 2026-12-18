@@ -549,8 +549,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             Log.w(LOG_TAG, "updateLiveQrChip: liveQrChipContainer is null!")
             return
         }
+        val previousQrResult = currentLiveQrResult
         currentLiveQrResult = qrResult
         updateShomerSoftKeys()
+        if (previousQrResult == null && qrResult != null) chipView.animate().cancel()
 
         if (qrResult == null) {
             if (chipView.isVisible) {
@@ -623,6 +625,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnClickListener {
+            if (currentLiveQrResult !== qrResult) return@setOnClickListener
             if (firstAction?.pendingIntent != null) {
                 try {
                     firstAction.pendingIntent.sendWithBalAllowed()
@@ -635,23 +638,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnLongClickListener {
+            if (currentLiveQrResult !== qrResult) return@setOnLongClickListener false
             qrBottomSheetDialog.setQrResult(qrResult)
             true
         }
 
         ivQrChipClose.setOnClickListener {
+            if (currentLiveQrResult !== qrResult) return@setOnClickListener
             viewModel.onQrDialogDismissed()
-            chipView.animate()
-                .alpha(0f)
-                .translationY(20f)
-                .setDuration(150)
-                .withEndAction { chipView.isVisible = false }
-                .start()
+            updateLiveQrChip(null)
         }
 
-        if (!chipView.isVisible) {
-            chipView.alpha = 0f
-            chipView.translationY = 20f
+        if (!chipView.isVisible || previousQrResult == null) {
+            if (!chipView.isVisible) {
+                chipView.alpha = 0f
+                chipView.translationY = 20f
+            }
             chipView.isVisible = true
             chipView.animate()
                 .alpha(1f)
