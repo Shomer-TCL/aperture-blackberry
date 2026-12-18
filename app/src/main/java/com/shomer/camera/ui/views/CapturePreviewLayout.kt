@@ -41,6 +41,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
     private lateinit var mediaType: MediaType
 
     private var exoPlayer: ExoPlayer? = null
+    private var readyVideoPlayer: ExoPlayer? = null
     private var resumePlayer: ExoPlayer? = null
     private var previewPaused = true
 
@@ -70,8 +71,11 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             onChoiceCallback(null)
         }
         confirmButton.setOnClickListener {
-            if (exoPlayer?.playerError != null) return@setOnClickListener
             val input = uri ?: photoInputStream ?: return@setOnClickListener
+            if (mediaType == MediaType.VIDEO) {
+                val player = exoPlayer ?: return@setOnClickListener
+                if (readyVideoPlayer !== player || player.playerError != null) return@setOnClickListener
+            }
             photoInputStream = null // ownership moves to the callback
             clearPreview()
             onChoiceCallback(input)
@@ -243,6 +247,12 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
                 val player = ExoPlayer.Builder(context).build()
                 exoPlayer = player
                 player.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (exoPlayer === player && playbackState == Player.STATE_READY) {
+                            readyVideoPlayer = player
+                        }
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
                         // Let the player finish dispatching the error before releasing it.
                         post {
@@ -295,6 +305,7 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
         imageView.setImageResource(R.drawable.ic_broken_image)
         val player = exoPlayer
         exoPlayer = null
+        readyVideoPlayer = null
         if (player != null) {
             videoView.player = null
             runCatching { player.release() }

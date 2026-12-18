@@ -1175,6 +1175,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         shomerShutterPress = null
         shomerSoftKeyDown = null
         cancelShomerCountdown(showToast = false)
+        if (viewModel.cancelPendingVideoStart()) {
+            startShutterAnimation(ShutterAnimation.VideoEnd)
+        }
         capturePreviewLayout.pausePreview()
         // Explicit format/HDR/filter actions already save their own changes. Do not
         // write retained UI values back after Settings has cleared remembered choices.

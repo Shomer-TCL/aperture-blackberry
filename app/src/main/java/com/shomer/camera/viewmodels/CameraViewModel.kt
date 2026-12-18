@@ -33,8 +33,10 @@ import androidx.core.location.LocationRequestCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -702,6 +704,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      * Video [Recording].
      */
     val videoRecording = MutableStateFlow<Recording?>(null)
+    private var pendingVideoStart: Job? = null
 
     val isVideoMicButtonEnabled = combine(
         cameraState,
@@ -1111,8 +1114,10 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         // Play shutter sound
         val delayTime = if (cameraSoundsUtils.playStartVideoRecording()) 500L else 0L
 
-        viewModelScope.launch {
+        // Publish the cancellable delay before it can run, even when delayTime is zero.
+        pendingVideoStart = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(delayTime)
+            pendingVideoStart = null
 
             try {
                 // Start recording
@@ -1173,6 +1178,17 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 cameraState.value = CameraState.IDLE
             }
         }
+        pendingVideoStart?.start()
+    }
+
+    fun cancelPendingVideoStart(): Boolean {
+        val pending = pendingVideoStart ?: return false
+        pendingVideoStart = null
+        pending.cancel()
+        if (cameraState.value == CameraState.PRE_RECORDING_VIDEO) {
+            cameraState.value = CameraState.IDLE
+        }
+        return true
     }
 
     fun onVideoRecordingStateButtonPress() {
