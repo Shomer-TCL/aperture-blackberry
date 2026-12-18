@@ -1119,7 +1119,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 videoRecording.value = cameraController.startRecording(
                     outputOptions,
                     videoAudioConfig,
-                    cameraExecutor,
+                    // Serialize callbacks with start/stop and handle publication on the main thread.
+                    ContextCompat.getMainExecutor(applicationContext),
                 ) {
                     viewModelScope.launch {
                         videoRecordEvent.emit(it)

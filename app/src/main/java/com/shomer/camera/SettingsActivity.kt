@@ -84,9 +84,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
      * (soft keys, Back, OK) as before.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) softLeftDown = null
         if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
             when (event.action) {
-                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) softLeftDown = KeyEvent(event)
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) {
+                    softLeftDown = KeyEvent(event)
+                }
                 KeyEvent.ACTION_UP -> {
                     val down = softLeftDown
                     if (down != null && down.deviceId == event.deviceId &&
