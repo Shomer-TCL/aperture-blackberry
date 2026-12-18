@@ -59,8 +59,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
 
     private var screenRotation = Rotation.ROTATION_0
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
+    override fun onFinishInflate() {
+        super.onFinishInflate()
 
         setOnClickListener {
             // Prevent clicks behind the view
@@ -80,8 +80,8 @@ class CapturePreviewLayout(context: Context, attrs: AttributeSet?) : ConstraintL
             clearPreview()
             onChoiceCallback(input)
         }
-        // ImageButton makes itself focusable in its constructor, over the XML;
-        // the soft keys drive these, so they must never be D-pad stops.
+        // ImageButton can override XML focusability during construction. Set this after
+        // children inflate and clicks are installed, before any layout or key dispatch.
         cancelButton.isFocusable = false
         confirmButton.isFocusable = false
     }
