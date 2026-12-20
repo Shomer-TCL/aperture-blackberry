@@ -38,6 +38,14 @@ class QrImageAnalyzer(
     val qrResult = _qrResult.filterNotNull()
     val rawQrResult = _qrResult.asStateFlow()
 
+    // Binding is configured on the activity thread; frames are analyzed on the camera executor.
+    @Volatile private var minimumDecodeIntervalMs = 120L
+
+    fun setDedicatedQrMode(dedicated: Boolean) {
+        // Keep the existing Photo preview QR chip, but spend less decoder time on it.
+        minimumDecodeIntervalMs = if (dedicated) 120L else 320L
+    }
+
     private var lastAnalyzedTimestamp = 0L
     private var lastSeenTimestamp = 0L
     private var lastRawText: String? = null
@@ -49,8 +57,7 @@ class QrImageAnalyzer(
     override fun analyze(image: ImageProxy) {
         image.use {
             val now = SystemClock.uptimeMillis()
-            // Throttle to ~8 checks/sec: real-time responsive on viewfinder, minimal CPU hit
-            if (now - lastAnalyzedTimestamp < 120L) {
+            if (now - lastAnalyzedTimestamp < minimumDecodeIntervalMs) {
                 return
             }
             lastAnalyzedTimestamp = now

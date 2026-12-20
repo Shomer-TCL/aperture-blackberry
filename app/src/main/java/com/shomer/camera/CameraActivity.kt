@@ -1622,12 +1622,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     Snackbar.make(
                         secondaryBottomBarLayout,
                         stringId,
-                        Snackbar.LENGTH_INDEFINITE
+                        Snackbar.LENGTH_LONG
                     )
                         .setAnchorView(secondaryBottomBarLayout)
-                        .setAction(android.R.string.ok) {
-                            // Do nothing
-                        }
                         .show()
                 }
 
@@ -2411,6 +2408,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 val builtResSelector = resBuilder.build()
                 viewModel.cameraController.imageCaptureResolutionSelector = builtResSelector
 
+                viewModel.qrImageAnalyzer.setDedicatedQrMode(false)
                 viewModel.cameraController.setImageAnalysisAnalyzer(
                     viewModel.cameraExecutor, viewModel.qrImageAnalyzer
                 )
@@ -2458,6 +2456,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             is CameraConfiguration.Qr -> {
+                viewModel.qrImageAnalyzer.setDedicatedQrMode(true)
                 viewModel.cameraController.setImageAnalysisAnalyzer(
                     viewModel.cameraExecutor, viewModel.qrImageAnalyzer
                 )
