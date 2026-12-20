@@ -84,14 +84,40 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
      * (soft keys, Back, OK) as before.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) softLeftDown = null
         if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
-            if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) {
+                    softLeftDown = KeyEvent(event)
+                }
+                KeyEvent.ACTION_UP -> {
+                    val down = softLeftDown
+                    if (down != null && down.deviceId == event.deviceId &&
+                        down.source == event.source && down.downTime == event.downTime
+                    ) {
+                        softLeftDown = null
+                        if (!event.isCanceled) onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
             return true
         }
         if (Dpad.stepList(currentFocus, event)) {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private var softLeftDown: KeyEvent? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) softLeftDown = null
+    }
+
+    override fun onPause() {
+        softLeftDown = null
+        super.onPause()
     }
 
     override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {
@@ -245,23 +271,31 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 ) == PermissionState.GRANTED
                 it.onPreferenceChangeListener =
                     Preference.OnPreferenceChangeListener { _, newValue ->
-                        if (newValue as Boolean) {
-                            viewLifecycleOwner.lifecycleScope.launch {
+                        if (!(newValue as Boolean)) {
+                            return@OnPreferenceChangeListener true
+                        }
+
+                        // Persist ON only after permission is actually granted.
+                        it.isEnabled = false
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            try {
                                 val result = permissionsManager.requestPermission(
                                     Permission.LOCATION
                                 )
-
-                                if (result != PermissionState.GRANTED) {
-                                    saveLocation?.isChecked = false
+                                if (result == PermissionState.GRANTED) {
+                                    it.isChecked = true
+                                } else {
                                     Toast.makeText(
                                         requireContext(),
                                         getString(R.string.save_location_toast),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
+                            } finally {
+                                it.isEnabled = true
                             }
                         }
-                        true
+                        false
                     }
             }
             shutterSound?.isVisible = !CameraSoundsUtils.mustPlaySounds
@@ -309,7 +343,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     if (!enabled) {
                         resetFormatResolutionCaptureMode(prefs)
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberFormatResolutionCaptureMode, enabled)
                     true
                 }
 
@@ -319,9 +353,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     if (isUpdatingRemember) return@OnPreferenceChangeListener true
                     val enabled = newValue as Boolean
                     if (!enabled) {
-                        prefs.edit { putBoolean("use_photo_jpeg_ultra_hdr", true) }
+                        prefs.edit {
+                            putBoolean("use_photo_jpeg_ultra_hdr", true)
+                            clearRememberedHdr()
+                        }
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberHdr, enabled)
                     true
                 }
 
@@ -336,18 +373,19 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                             putBoolean("video_stabilization", true)
                         }
                     }
-                    updateMasterSwitch()
+                    updateMasterSwitch(rememberGridStabilization, enabled)
                     true
                 }
         }
 
-        private fun updateMasterSwitch() {
+        private fun updateMasterSwitch(changed: SwitchPreference, nextValue: Boolean) {
             if (isUpdatingRemember) return
             isUpdatingRemember = true
 
-            val allSubEnabled = rememberFormatResolutionCaptureMode.isChecked &&
-                    rememberHdr.isChecked &&
-                    rememberGridStabilization.isChecked
+            // Preference.OnPreferenceChangeListener is called before the new value is stored.
+            val allSubEnabled = listOf(
+                rememberFormatResolutionCaptureMode, rememberHdr, rememberGridStabilization,
+            ).all { if (it === changed) nextValue else it.isChecked }
             if (rememberSettings.isChecked != allSubEnabled) {
                 rememberSettings.isChecked = allSubEnabled
             }
@@ -367,6 +405,9 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 putBoolean("enable_raw_image_capture", false)
                 putBoolean("disable_jpeg_with_raw", false)
                 putBoolean("video_stabilization", true)
+                clearRememberedPhotoFraming()
+                clearRememberedHdr()
+                remove("last_bb_filter")
             }
         }
 
@@ -377,7 +418,20 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 putBoolean("enable_zsl", false)
                 putBoolean("enable_raw_image_capture", false)
                 putBoolean("disable_jpeg_with_raw", false)
+                clearRememberedPhotoFraming()
             }
+        }
+
+        private fun android.content.SharedPreferences.Editor.clearRememberedPhotoFraming() {
+            remove("last_square_mode")
+            remove("last_3_2_mode")
+            remove("last_photo_resolution_width")
+            remove("last_photo_resolution_height")
+        }
+
+        private fun android.content.SharedPreferences.Editor.clearRememberedHdr() {
+            remove("last_hdr_enabled")
+            remove("last_hdr_mode")
         }
     }
 
@@ -424,8 +478,8 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                         }
 
                         !hardwareKey.supportsDefault && hardwareKey.isTwoWayKey -> {
-                            setEntries(R.array.gesture_actions_no_two_way_entries)
-                            setEntryValues(R.array.gesture_actions_no_two_way_values)
+                            setEntries(R.array.gesture_actions_no_default_entries)
+                            setEntryValues(R.array.gesture_actions_no_default_values)
                         }
 
                         else -> {
@@ -461,24 +515,16 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     keyCategory.addPreference(invertPreference)
 
                     actionPreference.setOnPreferenceChangeListener { _, newValue ->
-                        val value = newValue as String
-                        val gestureAction = preferenceStringToGestureAction(value) ?: run {
-                            Log.wtf(LOG_TAG, "Got invalid gesture action $value")
-                            null
-                        }
-
-                        val enableInvert = gestureAction?.isTwoWayAction ?: true
-
-                        invertPreference.isEnabled = enableInvert
-                        if (!enableInvert) {
-                            invertPreference.isChecked = false
-                        }
-
+                        val action = preferenceStringToGestureAction(newValue as? String)
+                            ?.takeIf(hardwareKey::supportsAction)
+                            ?: return@setOnPreferenceChangeListener false
+                        invertPreference.isEnabled = action.isTwoWayAction
+                        if (!action.isTwoWayAction) invertPreference.isChecked = false
                         true
                     }
-                    actionPreference.onPreferenceChangeListener!!.onPreferenceChange(
-                        actionPreference, actionPreference.value
-                    )
+                    val restoredAction = preferenceStringToGestureAction(actionPreference.value)
+                        ?.takeIf(hardwareKey::supportsAction) ?: hardwareKey.defaultAction
+                    invertPreference.isEnabled = restoredAction.isTwoWayAction
                 }
             }
 

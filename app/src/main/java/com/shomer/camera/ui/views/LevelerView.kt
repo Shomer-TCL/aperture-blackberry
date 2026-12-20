@@ -56,14 +56,24 @@ class LevelerView(context: Context, attributeSet: AttributeSet?) : View(context,
         color = context.getColor(R.color.yellow)
     }
 
-    override fun setVisibility(visibility: Int) {
-        super.setVisibility(visibility)
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
 
-        if (visibility == VISIBLE) {
+        if (isVisible && isAttachedToWindow) {
             orientationEventListener?.enable()
         } else {
-            orientationEventListener?.disable()
+            stopLeveler()
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        stopLeveler()
+        super.onDetachedFromWindow()
+    }
+
+    private fun stopLeveler() {
+        orientationEventListener?.disable()
+        currentOrientation = ORIENTATION_UNKNOWN
     }
 
     override fun onDraw(canvas: Canvas) {

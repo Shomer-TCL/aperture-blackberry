@@ -22,7 +22,7 @@ enum class VideoDynamicRange(
     DOLBY_VISION_8_BIT(DynamicRange.DOLBY_VISION_8_BIT);
 
     companion object {
-        fun fromDynamicRange(dynamicRange: DynamicRange) = entries.first {
+        fun fromDynamicRange(dynamicRange: DynamicRange) = entries.firstOrNull {
             it.dynamicRange == dynamicRange
         }
     }

@@ -39,7 +39,7 @@ fun LocationManager.locationFlow(
         }
 
         val isMoreAccurate = currentLocation?.let {
-            it.accuracy < location.accuracy
+            location.hasAccuracy() && (!it.hasAccuracy() || location.accuracy < it.accuracy)
         } ?: true
 
         if (!isMoreAccurate) {
@@ -50,17 +50,33 @@ fun LocationManager.locationFlow(
         trySend(location)
     }
 
-    for (provider in allProviders) {
-        LocationManagerCompat.requestLocationUpdates(
-            this@locationFlow,
-            provider,
-            locationRequest,
-            listener,
-            Looper.getMainLooper()
-        )
-    }
-
-    awaitClose {
-        LocationManagerCompat.removeUpdates(this@locationFlow, listener)
+    var registered = false
+    try {
+        for (provider in allProviders) {
+            try {
+                LocationManagerCompat.requestLocationUpdates(
+                    this@locationFlow,
+                    provider,
+                    locationRequest,
+                    listener,
+                    Looper.getMainLooper()
+                )
+                registered = true
+            } catch (_: SecurityException) {
+                // Permission can change, or this provider may require finer access.
+            } catch (_: IllegalArgumentException) {
+                // The provider may disappear between enumeration and registration.
+            }
+        }
+        if (!registered) close()
+        awaitClose()
+    } finally {
+        if (registered) {
+            try {
+                LocationManagerCompat.removeUpdates(this@locationFlow, listener)
+            } catch (_: SecurityException) {
+                // Access was revoked while stopping.
+            }
+        }
     }
 }

@@ -14,8 +14,10 @@
     <string name="flash_button_description">Flash mode</string>
     <string name="flip_camera_button_description">Flip camera</string>
     <string name="gallery_button_description">Gallery</string>
-    <string name="google_lens_button_description">Open Google Lens</string>
+    <string name="shomer_gallery_check_unavailable">Could not check recent captures. Try again.</string>
     <string name="image_view_description">Image preview</string>
+    <string name="capture_preview_unavailable">Could not preview this capture. Try again.</string>
+    <string name="photo_capture_failed">Could not take the photo. Try again.</string>
     <string name="shutter_button_description">Shutter</string>
     <string name="video_recording_state_button_description">Pause/resume video recording</string>
 
@@ -227,6 +229,7 @@
     <string name="error_unknown_recoverable">A recoverable unknown error has been found. Please report this to the developers.</string>
     <string name="error_unknown_critical">A critical unknown error has been found. Please report this to the developers.</string>
     <string name="error_no_cameras_available">No cameras were found on the device, cannot start the app.</string>
+    <string name="error_camera_initialization">Could not start the camera. Try opening it again.</string>
 
     <!-- Gesture actions -->
     <string name="gesture_action_shutter">Shutter</string>

@@ -60,7 +60,21 @@ class ShomerListDialog(
     private val softLeftView: TextView
 
     // Only act on a key-up whose key-down was also seen here
-    private val keysDown = mutableSetOf<Int>()
+    private var actionKeyDown: KeyEvent? = null
+
+    private fun takeActionKeyUp(event: KeyEvent): Boolean {
+        val down = actionKeyDown ?: return false
+        if (down.keyCode != event.keyCode || down.deviceId != event.deviceId ||
+            down.source != event.source || down.downTime != event.downTime
+        ) return false
+        actionKeyDown = null
+        return !event.isCanceled
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) actionKeyDown = null
+    }
 
     init {
         val root = LinearLayout(context).apply {
@@ -147,6 +161,7 @@ class ShomerListDialog(
     fun refresh() = render()
 
     private fun render() {
+        actionKeyDown = null // The rows and their actions are about to be replaced.
         val page = pages.last()
         titleView.text = page.title
         softLeftView.setText(
@@ -212,6 +227,7 @@ class ShomerListDialog(
         }
         val row = rows.getOrNull(cursor) ?: return
         scrollView.post {
+            if (pages.last().cursor != cursor || rows.getOrNull(cursor) !== row) return@post
             val top = row.top
             val bottom = row.bottom
             val height = scrollView.height
@@ -239,10 +255,12 @@ class ShomerListDialog(
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val isUp = event.action == KeyEvent.ACTION_UP
+        if (isDown && event.repeatCount == 0) actionKeyDown = null
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (isDown) {
+                    actionKeyDown = null
                     moveCursor(if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
                 }
                 return true
@@ -250,9 +268,9 @@ class ShomerListDialog(
 
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE -> {
-                if (isDown && event.repeatCount == 0) {
-                    keysDown.add(keyCode)
-                } else if (isUp && keysDown.remove(keyCode) && !event.isCanceled) {
+                if (isDown && event.repeatCount == 0 && !event.isCanceled) {
+                    actionKeyDown = KeyEvent(event)
+                } else if (isUp && takeActionKeyUp(event)) {
                     currentItems.getOrNull(pages.last().cursor)?.let { item ->
                         runCatching { item.onPick(this) }.onFailure {
                             Log.e(LOG_TAG, "Menu action failed", it)
@@ -263,9 +281,9 @@ class ShomerListDialog(
             }
 
             KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BACK -> {
-                if (isDown && event.repeatCount == 0) {
-                    keysDown.add(keyCode)
-                } else if (isUp && keysDown.remove(keyCode) && !event.isCanceled) {
+                if (isDown && event.repeatCount == 0 && !event.isCanceled) {
+                    actionKeyDown = KeyEvent(event)
+                } else if (isUp && takeActionKeyUp(event)) {
                     pop()
                 }
                 return true

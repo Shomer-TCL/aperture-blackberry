@@ -1,6 +1,7 @@
 package com.shomer.camera
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
@@ -9,6 +10,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.preference.SwitchPreference
+import com.shomer.camera.models.Preference.Companion.enumPreference
+import com.shomer.camera.models.Preference.Companion.primitivePreference
+import com.shomer.camera.models.CameraMode
 import com.shomer.camera.ui.dialogs.LocationPermissionsDialog
 import com.shomer.camera.ui.dialogs.ShomerListDialog
 import com.shomer.camera.ui.views.CapturePreviewLayout
@@ -52,7 +57,9 @@ class FlipUiTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun key(code: Int, action: Int) = KeyEvent(action, code)
+    private fun key(code: Int, action: Int, downTime: Long = 1L) = KeyEvent(
+        downTime, downTime + if (action == KeyEvent.ACTION_UP) 1L else 0L, action, code, 0,
+    )
 
     @Test
     fun listDialogMovesAndPicksWithDpadAndSoftKeys() {
@@ -80,6 +87,30 @@ class FlipUiTest {
         decor.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
         ShadowLooper.idleMainLooper()
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun restoredPreferencesWithAnOldStorageTypeUseTypedDefaults() {
+        val prefs = activity().getSharedPreferences("restored-camera-prefs", Context.MODE_PRIVATE)
+        val remember = primitivePreference("remember", true)
+        val mode = enumPreference<CameraMode, String>(
+            "mode", CameraMode.PHOTO,
+            mapOf(CameraMode.PHOTO to "photo", CameraMode.VIDEO to "video", CameraMode.QR to "qr"),
+        )
+        prefs.edit().putString("remember", "old-format").putInt("mode", 1).commit()
+
+        assertTrue(remember.getValue(prefs))
+        assertEquals(CameraMode.PHOTO, mode.getValue(prefs))
+        // Reading defaults does not rewrite restored preferences.
+        assertEquals("old-format", prefs.getString("remember", null))
+        assertEquals(1, prefs.getInt("mode", -1))
+
+        val editor = prefs.edit()
+        remember.setValue(editor, false)
+        mode.setValue(editor, CameraMode.VIDEO)
+        editor.commit()
+        assertFalse(remember.getValue(prefs))
+        assertEquals(CameraMode.VIDEO, mode.getValue(prefs))
     }
 
     @Test
@@ -127,6 +158,78 @@ class FlipUiTest {
     }
 
     @Test
+    fun rememberEverythingUsesPendingSubSwitchValue() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings)
+            as SettingsActivity.RootSettingsFragment
+        val master = fragment.findPreference<SwitchPreference>("remember_settings")!!
+        val hdr = fragment.findPreference<SwitchPreference>("remember_hdr")!!
+        val format = fragment.findPreference<SwitchPreference>("remember_format_resolution_capture_mode")!!
+        val stabilization = fragment.findPreference<SwitchPreference>("remember_grid_stabilization")!!
+        format.isChecked = true
+        stabilization.isChecked = true
+        hdr.isChecked = true
+        master.isChecked = true
+
+        assertTrue(hdr.callChangeListener(false))
+        assertFalse(master.isChecked)
+        assertTrue(format.isChecked)
+        hdr.isChecked = false // Preference commits this only after the listener returns.
+        assertTrue(hdr.callChangeListener(true))
+        assertTrue(master.isChecked)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun disablingRememberClearsOnlyTheExplicitlyResetSelections() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        ShadowLooper.idleMainLooper()
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings)
+            as SettingsActivity.RootSettingsFragment
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity)
+        val format = fragment.findPreference<SwitchPreference>("remember_format_resolution_capture_mode")!!
+        val hdr = fragment.findPreference<SwitchPreference>("remember_hdr")!!
+        val master = fragment.findPreference<SwitchPreference>("remember_settings")!!
+        format.isChecked = true
+        hdr.isChecked = true
+        master.isChecked = true
+        prefs.edit()
+            .putBoolean("last_square_mode", true)
+            .putInt("last_photo_resolution_width", 1920)
+            .putInt("last_photo_resolution_height", 1920)
+            .putBoolean("last_hdr_enabled", true)
+            .putString("last_hdr_mode", "HDR ON")
+            .putString("last_bb_filter", "SATURATE")
+            .commit()
+
+        assertTrue(format.callChangeListener(false))
+        format.isChecked = false
+        assertTrue(format.callChangeListener(true))
+        format.isChecked = true
+        assertFalse(prefs.contains("last_square_mode"))
+        assertFalse(prefs.contains("last_photo_resolution_width"))
+        assertFalse(prefs.contains("last_photo_resolution_height"))
+        assertTrue(prefs.contains("last_hdr_enabled"))
+        assertTrue(prefs.contains("last_bb_filter"))
+
+        assertTrue(hdr.callChangeListener(false))
+        assertFalse(prefs.contains("last_hdr_enabled"))
+        assertFalse(prefs.contains("last_hdr_mode"))
+        assertTrue(prefs.contains("last_bb_filter")) // An aggregate change isn't Master Off.
+
+        hdr.isChecked = false
+        assertTrue(hdr.callChangeListener(true))
+        hdr.isChecked = true
+        assertTrue(master.isChecked)
+        assertTrue(master.callChangeListener(false))
+        assertFalse(prefs.contains("last_bb_filter"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun settingsScreenHasSoftBarAndBackOnLeftSoftKey() {
         val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         val a = c.get()
@@ -134,8 +237,12 @@ class FlipUiTest {
         val bar = a.findViewById<View>(R.id.settingsSoftBar)
         assertTrue(bar.isShown)
         shot(a.window.decorView, "settings")
-        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
         a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        assertFalse(a.isFinishing)
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, 10L))
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP, 20L))
+        assertFalse(a.isFinishing)
+        a.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP, 10L))
         assertTrue(a.isFinishing)
     }
 }

@@ -40,6 +40,15 @@ class PreviewBlurView @JvmOverloads constructor(
         } ?: setImageResource(android.R.color.black)
     }
 
+    fun clearSnapshot() {
+        setImageDrawable(null)
+    }
+
+    override fun onDetachedFromWindow() {
+        clearSnapshot()
+        super.onDetachedFromWindow()
+    }
+
     companion object {
         private const val RADIUS = 25f
     }

@@ -57,10 +57,12 @@ class GridView(context: Context?, attributeSet: AttributeSet?) : View(context, a
 
         val surface = previewView.children.firstOrNull {
             it is TextureView || it is SurfaceView
-        } ?: throw Exception("Unable to get preview image surface!")
+        } ?: return // CameraX may replace the surface while switching modes.
 
         val width = (surface.scaleX * surface.width).roundToInt().coerceIn(0, previewView.width)
         val height = (surface.scaleY * surface.height).roundToInt().coerceIn(0, previewView.height)
+
+        if (width == 0 || height == 0) return
 
         val wOffset = (this.width - width) / 2F
         val hOffset = (this.height - height) / 2F

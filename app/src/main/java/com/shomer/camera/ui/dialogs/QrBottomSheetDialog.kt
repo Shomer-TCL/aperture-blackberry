@@ -105,6 +105,28 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
     }
 
     private var qrResult: QrResult? = null
+    private var softKeyDown: KeyEvent? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) softKeyDown = null
+    }
+
+    override fun onStop() {
+        softKeyDown = null
+        super.onStop()
+    }
+
+    private fun copyQrText() {
+        val currentResult = qrResult ?: return
+        val clipboard = clipboardManager ?: return
+        try {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", currentResult.text))
+        } catch (_: RuntimeException) {
+            return // The platform can refuse clipboard access in this window state.
+        }
+        Toast.makeText(context, R.string.shomer_qr_copied, Toast.LENGTH_SHORT).show()
+    }
 
     init {
         setContentView(R.layout.qr_bottom_sheet_dialog)
@@ -123,13 +145,7 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
             }
         }
 
-        copyImageButton.setOnClickListener {
-            qrResult?.let {
-                clipboardManager.setPrimaryClip(
-                    ClipData.newPlainText("", it.text)
-                )
-            }
-        }
+        copyImageButton.setOnClickListener { copyQrText() }
 
         shareImageButton.setOnClickListener {
             qrResult?.text?.let {
@@ -152,23 +168,26 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
         behavior.skipCollapsed = true
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
         setOnKeyListener { _, keyCode, event ->
-            when (keyCode) {
-                KeyEvent.KEYCODE_SOFT_LEFT -> {
-                    if (event.action == KeyEvent.ACTION_UP) dismiss()
-                    true
-                }
-
-                KeyEvent.KEYCODE_SOFT_RIGHT -> {
-                    if (event.action == KeyEvent.ACTION_UP) {
-                        copyImageButton.performClick()
-                        Toast.makeText(context, R.string.shomer_qr_copied, Toast.LENGTH_SHORT)
-                            .show()
-                    }
-                    true
-                }
-
-                else -> false
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) softKeyDown = null
+            if (keyCode != KeyEvent.KEYCODE_SOFT_LEFT && keyCode != KeyEvent.KEYCODE_SOFT_RIGHT) {
+                return@setOnKeyListener false
             }
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) softKeyDown = KeyEvent(event)
+                KeyEvent.ACTION_UP -> {
+                    val down = softKeyDown
+                    if (down != null && down.keyCode == keyCode && down.deviceId == event.deviceId &&
+                        down.source == event.source && down.downTime == event.downTime
+                    ) {
+                        softKeyDown = null
+                        if (!event.isCanceled) {
+                            if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) dismiss()
+                            else copyQrText()
+                        }
+                    }
+                }
+            }
+            true
         }
     }
 

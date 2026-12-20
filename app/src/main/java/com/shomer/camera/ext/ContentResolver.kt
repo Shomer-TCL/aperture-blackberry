@@ -7,62 +7,97 @@ package com.shomer.camera.ext
 
 import android.content.ContentResolver
 import android.database.ContentObserver
+import android.database.Cursor
+import android.database.SQLException
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
-fun ContentResolver.queryFlow(
+fun <T : Any> ContentResolver.queryFirstMappedRowFlow(
     uri: Uri,
-    projection: Array<String>? = null,
+    projection: Array<String>,
     queryArgs: Bundle? = Bundle(),
+    mapRow: (Cursor, Array<Int>) -> T?,
 ) = callbackFlow {
-    // Each query will have its own cancellationSignal.
-    // Before running any new query the old cancellationSignal must be cancelled
-    // to ensure the currently running query gets interrupted so that we don't
-    // send data across the channel if we know we received a newer set of data.
-    var cancellationSignal = CancellationSignal()
-    // ContentObserver.onChange can be called concurrently so make sure
-    // access to the cancellationSignal is synchronized.
-    val mutex = Mutex()
+    val lock = Any()
+    val pending = Channel<CancellationSignal>(Channel.CONFLATED)
+    var latest: CancellationSignal? = null
+    var closed = false
 
-    val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) {
-            launch(Dispatchers.IO) {
-                mutex.withLock {
-                    cancellationSignal.cancel()
-                    cancellationSignal = CancellationSignal()
+    fun refresh() {
+        val obsolete = synchronized(lock) {
+            if (closed) return
+            val previous = latest
+            val next = CancellationSignal()
+            latest = next
+            pending.trySend(next)
+            previous
+        }
+        obsolete?.cancel()
+    }
+
+    // Keep one read in flight even if the provider ignores cancellation.
+    launch(Dispatchers.IO) {
+        for (signal in pending) {
+            val isCurrent = synchronized(lock) { !closed && latest === signal }
+            if (!isCurrent) continue
+            try {
+                // The thumbnail needs only the first usable item in the provider's order.
+                val value = query(uri, projection, queryArgs, signal)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use emptyList<T>()
+                    val indices = projection.map(cursor::getColumnIndexOrThrow).toTypedArray()
+                    do {
+                        signal.throwIfCanceled()
+                        mapRow(cursor, indices)?.let { return@use listOf(it) }
+                    } while (cursor.moveToNext())
+                    emptyList()
+                } ?: emptyList()
+                synchronized(lock) {
+                    if (!closed && latest === signal) trySend(value)
                 }
-                runCatching {
-                    trySend(query(uri, projection, queryArgs, cancellationSignal))
-                }
+            } catch (_: android.os.OperationCanceledException) {
+                // A newer query or collector shutdown superseded this request.
+            } catch (_: SecurityException) {
+                // Access may have changed; wait for another provider notification.
+            } catch (_: IllegalArgumentException) {
+                // The provider may no longer support the requested collection or projection.
+            } catch (_: SQLException) {
+                // A transient provider/database failure must not kill the observer.
+            } catch (_: IllegalStateException) {
+                // A provider cursor may have become unusable during the read.
             }
         }
     }
 
-    registerContentObserver(uri, true, observer)
-
-    // The first set of values must always be generated and cannot (shouldn't) be cancelled.
-    launch(Dispatchers.IO) {
-        runCatching {
-            trySend(
-                query(uri, projection, queryArgs, null)
-            )
-        }
+    val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refresh()
     }
+    val registered = try {
+        registerContentObserver(uri, true, observer)
+        true
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
+    }
+    // A provider can support reading without allowing change notifications.
+    refresh()
 
     awaitClose {
-        // Stop receiving content changes.
-        unregisterContentObserver(observer)
-        // Cancel any possibly running query.
-        cancellationSignal.cancel()
+        val obsolete = synchronized(lock) {
+            closed = true
+            pending.close()
+            latest.also { latest = null }
+        }
+        obsolete?.cancel()
+        if (registered) unregisterContentObserver(observer)
     }
 }.conflate()

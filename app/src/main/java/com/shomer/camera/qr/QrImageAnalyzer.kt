@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,9 @@ class QrImageAnalyzer(
     private var lastSeenTimestamp = 0L
     private var lastRawText: String? = null
     private var isDismissed = false
+    private val resultLock = Any()
+    private var classificationGeneration = 0L
+    private var classificationPending = false
 
     override fun analyze(image: ImageProxy) {
         image.use {
@@ -53,40 +57,52 @@ class QrImageAnalyzer(
 
             val results = try {
                 reader.read(image)
-            } catch (e: Exception) {
-                android.util.Log.e("QrImageAnalyzer", "Error reading barcode image", e)
+            } catch (_: Exception) {
+                android.util.Log.e("QrImageAnalyzer", "Error reading barcode image")
                 emptyList()
             }
 
             val firstResult = results.firstOrNull()
-            if (firstResult != null) {
-                lastSeenTimestamp = now
-                val rawText = firstResult.text
-                if (isDismissed && rawText == lastRawText) {
+            val generation = synchronized(resultLock) {
+                if (firstResult == null) {
+                    // If the code left the viewfinder, invalidate pending work as well as the chip.
+                    if (now - lastSeenTimestamp > 1500L && lastRawText != null) {
+                        classificationGeneration++
+                        classificationPending = false
+                        isDismissed = false
+                        lastRawText = null
+                        _qrResult.value = null
+                    }
                     return
                 }
-                isDismissed = false
-                if (rawText != lastRawText || _qrResult.value == null) {
+
+                lastSeenTimestamp = now
+                val rawText = firstResult.text
+                if (rawText != lastRawText) {
                     lastRawText = rawText
-                    android.util.Log.d("QrImageAnalyzer", "Live QR detected: $rawText, classifying...")
-                    coroutineScope.launch(Dispatchers.IO) {
-                        try {
-                            val classified = qrTextClassifier.classify(firstResult)
-                            android.util.Log.d("QrImageAnalyzer", "Live QR classified: ${classified.text}, actions=${classified.actions.size}")
-                            _qrResult.value = classified
-                        } catch (e: Exception) {
-                            android.util.Log.e("QrImageAnalyzer", "Error classifying QR result", e)
-                        }
-                    }
-                }
-            } else {
-                // If QR code left the viewfinder for > 1500ms, auto-dismiss and reset dismissed state
-                if (now - lastSeenTimestamp > 1500L) {
                     isDismissed = false
-                    lastRawText = null
-                    if (_qrResult.value != null) {
-                        android.util.Log.d("QrImageAnalyzer", "Live QR cleared (left viewfinder)")
-                        _qrResult.value = null
+                    _qrResult.value = null
+                } else if (isDismissed || classificationPending || _qrResult.value != null) {
+                    return
+                }
+                classificationPending = true
+                ++classificationGeneration
+            }
+
+            coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    val classified = qrTextClassifier.classify(firstResult ?: return@launch)
+                    synchronized(resultLock) {
+                        if (classificationGeneration == generation) _qrResult.value = classified
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A classifier exception may contain the scanned text.
+                    android.util.Log.e("QrImageAnalyzer", "Error classifying QR result")
+                } finally {
+                    synchronized(resultLock) {
+                        if (classificationGeneration == generation) classificationPending = false
                     }
                 }
             }
@@ -94,18 +110,11 @@ class QrImageAnalyzer(
     }
 
     fun dismissResult() {
-        isDismissed = true
-        _qrResult.value = null
-    }
-
-    private fun processResults(results: List<BarcodeReader.Result>) {
-        results.firstOrNull()?.let { result ->
-            coroutineScope.launch(Dispatchers.IO) {
-                // Classify message
-                val qrResult = qrTextClassifier.classify(result)
-
-                _qrResult.emit(qrResult)
-            }
+        synchronized(resultLock) {
+            classificationGeneration++
+            classificationPending = false
+            isDismissed = true
+            _qrResult.value = null
         }
     }
 }

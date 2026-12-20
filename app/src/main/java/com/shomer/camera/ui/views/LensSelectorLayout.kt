@@ -125,25 +125,15 @@ class LensSelectorLayout @JvmOverloads constructor(
 
     private fun updateButtonsAttributes() {
         if (usesLogicalZoomRatio) {
-            buttonToZoomRatio.asSequence().let {
-                val firstButton = it.first().key
-                val lastButton = it.last().key
+            // Buttons are presented in approximate-label order, not necessarily in threshold order.
+            val activeButton = (
+                buttonToZoomRatio.entries.filter { it.value <= currentZoomRatio }
+                    .maxByOrNull { it.value }
+                    ?: buttonToZoomRatio.entries.minByOrNull { it.value }
+                )?.key
 
-                var activeButton: Button? = null
-                for ((button, exactZoomRatio) in it) {
-                    if (currentZoomRatio >= exactZoomRatio) {
-                        activeButton = button
-                    } else if (activeButton != null) {
-                        break
-                    } else if (button == firstButton || button == lastButton) {
-                        activeButton = button
-                        break
-                    }
-                }
-
-                for ((button, _) in it) {
-                    updateButtonAttributes(button, button == activeButton)
-                }
+            for (button in buttonToZoomRatio.keys) {
+                updateButtonAttributes(button, button == activeButton)
             }
         } else {
             for ((button, camera) in buttonToCamera) {

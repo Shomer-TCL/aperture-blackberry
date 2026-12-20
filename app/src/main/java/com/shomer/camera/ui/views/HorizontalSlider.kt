@@ -53,8 +53,12 @@ class HorizontalSlider @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN,
             MotionEvent.ACTION_MOVE,
             MotionEvent.ACTION_UP -> {
-                progress = event.x.coerceIn(0f, width.toFloat()) / width
-                onProgressChangedByUser?.invoke(progress)
+                val track = track()
+                val trackWidth = track.width()
+                if (trackWidth > 0f && event.x.isFinite()) {
+                    progress = (event.x - track.left).coerceIn(0f, trackWidth) / trackWidth
+                    onProgressChangedByUser?.invoke(progress)
+                }
             }
         }
 

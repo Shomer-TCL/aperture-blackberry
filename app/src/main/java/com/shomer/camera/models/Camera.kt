@@ -62,6 +62,10 @@ class Camera private constructor(
      */
     val cameraId: String = camera2CameraInfo.cameraId
 
+    val supportsManualHdr: Boolean = camera2CameraInfo
+        .getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
+        ?.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR) == true
+
     /**
      * The [CameraFacing] of this camera.
      */
@@ -119,7 +123,7 @@ class Camera private constructor(
     }
 
     private val supportedVideoDynamicRanges by lazy {
-        videoCapabilities.supportedDynamicRanges.map {
+        videoCapabilities.supportedDynamicRanges.mapNotNull {
             VideoDynamicRange.fromDynamicRange(it)
         }
     }

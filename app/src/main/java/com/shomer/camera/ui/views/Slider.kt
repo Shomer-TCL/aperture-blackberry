@@ -49,6 +49,7 @@ abstract class Slider @JvmOverloads constructor(
 
     var progress = 0.5f
         set(value) {
+            if (!value.isFinite()) return
             field = value.coerceIn(0f, 1f)
             invalidate()
         }

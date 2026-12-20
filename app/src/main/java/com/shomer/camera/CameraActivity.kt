@@ -57,8 +57,6 @@ import android.graphics.drawable.Drawable
 import android.view.Gravity
 import java.util.Locale
 import android.util.Size
-import kotlinx.coroutines.withContext
-import com.shomer.camera.ext.transform
 import com.shomer.camera.models.QrResult
 import com.google.android.material.card.MaterialCardView
 import androidx.activity.enableEdgeToEdge
@@ -67,6 +65,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.AspectRatio
+import androidx.camera.core.CameraControl
 import androidx.camera.core.ExperimentalZeroShutterLag
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.MirrorMode
@@ -103,10 +102,16 @@ import coil3.request.fallback
 import coil3.size.Scale
 import coil3.video.VideoFrameDecoder
 import com.google.android.material.snackbar.Snackbar
+import com.google.common.util.concurrent.Futures
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -161,13 +166,12 @@ import com.shomer.camera.ui.views.LevelerView
 import com.shomer.camera.ui.views.PreviewBlurView
 import com.shomer.camera.ui.views.VerticalSlider
 import com.shomer.camera.utils.ExifUtils
-import com.shomer.camera.utils.GoogleLensUtils
 import com.shomer.camera.utils.PermissionsManager
 import com.shomer.camera.utils.ShortcutsUtils
 import com.shomer.camera.utils.TimeUtils
 import com.shomer.camera.viewmodels.CameraViewModel
 import java.io.ByteArrayInputStream
-import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.reflect.safeCast
@@ -188,7 +192,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val galleryButtonCardView by lazy { findViewById<CardView>(R.id.galleryButtonCardView) }
     private val galleryButtonIconImageView by lazy { findViewById<ImageView>(R.id.galleryButtonIconImageView) }
     private val galleryButtonPreviewImageView by lazy { findViewById<ImageView>(R.id.galleryButtonPreviewImageView) }
-    private val googleLensButton by lazy { findViewById<ImageButton>(R.id.googleLensButton) }
     private val gridButton by lazy { findViewById<Button>(R.id.gridButton) }
     private val gridView by lazy { findViewById<GridView>(R.id.gridView) }
     private val islandView by lazy { findViewById<IslandView>(R.id.islandView) }
@@ -235,17 +238,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val captureSize: Size = size
     )
 
-    private fun getAvailableResolutions(ratio: Int, isSquare: Boolean, is3_2: Boolean): List<ResolutionOption> {
-        val currentCamera = viewModel.currentCamera
-        val allSizes = currentCamera?.supportedPhotoResolutions.orEmpty()
+    private fun getAvailableResolutions(
+        ratio: Int,
+        isSquare: Boolean,
+        is3_2: Boolean,
+        allSizes: List<Size> = viewModel.currentCamera?.supportedPhotoResolutions.orEmpty(),
+    ): List<ResolutionOption> {
 
         // Find all native 4:3 sensor resolutions (full sensor area)
         val sizes4_3 = allSizes.filter {
             val w = maxOf(it.width, it.height).toFloat()
             val h = minOf(it.width, it.height).toFloat()
             abs((w / h) - (4f / 3f)) < 0.05f
-        }.ifEmpty {
-            listOf(Size(4032, 3024), Size(3264, 2448), Size(2560, 1920), Size(1920, 1440))
         }
 
         return when {
@@ -291,30 +295,38 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private var currentTargetResolution: Size? = null
-    private var currentCaptureResolution: Size? = null
-    private var currentResolutionLabel: String = "12 MP"
+    private var currentResolutionLabel: String? = null
 
     private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
 
+    private fun rememberEnabled(key: String): Boolean = try {
+        prefs.getBoolean(key, true)
+    } catch (_: ClassCastException) {
+        true
+    }
+
     private fun restoreRememberedState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        val rememberHdr = prefs.getBoolean("remember_hdr", true)
+        val stored = prefs.all
+        val rememberAll = stored["remember_settings"] as? Boolean ?: true
+        val rememberFormat = stored["remember_format_resolution_capture_mode"] as? Boolean ?: true
+        val rememberHdr = stored["remember_hdr"] as? Boolean ?: true
 
-        if (rememberAll && rememberFormat) {
-            isSquareMode = prefs.getBoolean("last_square_mode", false)
-            is3_2Mode = prefs.getBoolean("last_3_2_mode", false)
+        if (rememberFormat) {
+            isSquareMode = stored["last_square_mode"] as? Boolean ?: false
+            is3_2Mode = !isSquareMode && (stored["last_3_2_mode"] as? Boolean ?: false)
 
-            val resW = prefs.getInt("last_photo_resolution_width", 0)
-            val resH = prefs.getInt("last_photo_resolution_height", 0)
+            val resW = stored["last_photo_resolution_width"] as? Int ?: 0
+            val resH = stored["last_photo_resolution_height"] as? Int ?: 0
             if (resW > 0 && resH > 0) {
                 currentTargetResolution = Size(resW, resH)
+                val mp = (resW.toLong() * resH.toLong()).toFloat() / 1_000_000f
+                currentResolutionLabel = String.format(Locale.US, if (mp >= 10f) "%.0f MP" else "%.1f MP", mp)
             }
         }
 
-        if (rememberAll && rememberHdr) {
-            isHdrEnabled = prefs.getBoolean("last_hdr_enabled", false)
-            val hdrMode = prefs.getString("last_hdr_mode", null)
+        if (rememberHdr) {
+            isHdrEnabled = stored["last_hdr_enabled"] as? Boolean ?: false
+            val hdrMode = stored["last_hdr_mode"] as? String
             if (hdrMode != null) {
                 btnBbHdr.tag = hdrMode
                 btnBbHdr.setImageResource(
@@ -328,7 +340,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         if (rememberAll) {
-            val filterName = prefs.getString("last_bb_filter", null)
+            val filterName = stored["last_bb_filter"] as? String
             if (filterName != null) {
                 runCatching { BbFilter.valueOf(filterName) }.getOrNull()?.let {
                     currentBbFilter = it
@@ -356,17 +368,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         )
     }
 
-    private fun saveAllRememberedState() {
-        saveAspectRatioState()
-        saveResolutionState()
-        saveHdrState()
-        saveFilterState()
-    }
-
     private fun saveAspectRatioState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        if (rememberAll && rememberFormat) {
+        if (rememberEnabled("remember_format_resolution_capture_mode")) {
             prefs.edit {
                 putBoolean("last_square_mode", isSquareMode)
                 putBoolean("last_3_2_mode", is3_2Mode)
@@ -375,11 +378,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveResolutionState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberFormat = prefs.getBoolean("remember_format_resolution_capture_mode", true)
-        if (rememberAll && rememberFormat) {
-            currentTargetResolution?.let { size ->
-                prefs.edit {
+        if (rememberEnabled("remember_format_resolution_capture_mode")) {
+            val size = currentTargetResolution
+            prefs.edit {
+                if (size == null) {
+                    remove("last_photo_resolution_width")
+                    remove("last_photo_resolution_height")
+                } else {
                     putInt("last_photo_resolution_width", size.width)
                     putInt("last_photo_resolution_height", size.height)
                 }
@@ -388,9 +393,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveHdrState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        val rememberHdr = prefs.getBoolean("remember_hdr", true)
-        if (rememberAll && rememberHdr) {
+        if (rememberEnabled("remember_hdr")) {
             prefs.edit {
                 putBoolean("last_hdr_enabled", isHdrEnabled)
                 putString("last_hdr_mode", btnBbHdr.tag as? String)
@@ -399,8 +402,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun saveFilterState() {
-        val rememberAll = prefs.getBoolean("remember_settings", true)
-        if (rememberAll) {
+        if (rememberEnabled("remember_settings")) {
             prefs.edit {
                 putString("last_bb_filter", currentBbFilter.name)
             }
@@ -518,6 +520,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * The currently shown URI.
      */
     private var galleryButtonUri: Uri? = null
+    private var galleryOpenJob: Job? = null
 
     /**
      * Medias captured from secure activity will be stored here
@@ -543,14 +546,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val ivQrChipClose by lazy { findViewById<View>(R.id.ivQrChipClose) }
     private var currentLiveQrResult: QrResult? = null
 
+    private fun actionableLiveQrResult() =
+        currentLiveQrResult?.takeIf { it === viewModel.liveQrResult.value }
+
     private fun updateLiveQrChip(qrResult: QrResult?) {
         val chipView = liveQrChipContainer ?: run {
             Log.w(LOG_TAG, "updateLiveQrChip: liveQrChipContainer is null!")
             return
         }
+        val previousQrResult = currentLiveQrResult
         currentLiveQrResult = qrResult
         updateShomerSoftKeys()
-        Log.d(LOG_TAG, "updateLiveQrChip: text=${qrResult?.text}, isVisible=${chipView.isVisible}")
+        if (previousQrResult == null && qrResult != null) chipView.animate().cancel()
 
         if (qrResult == null) {
             if (chipView.isVisible) {
@@ -623,6 +630,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnClickListener {
+            if (actionableLiveQrResult() !== qrResult) return@setOnClickListener
             if (firstAction?.pendingIntent != null) {
                 try {
                     firstAction.pendingIntent.sendWithBalAllowed()
@@ -635,23 +643,22 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         cardQrChip.setOnLongClickListener {
+            if (actionableLiveQrResult() !== qrResult) return@setOnLongClickListener false
             qrBottomSheetDialog.setQrResult(qrResult)
             true
         }
 
         ivQrChipClose.setOnClickListener {
+            if (actionableLiveQrResult() !== qrResult) return@setOnClickListener
             viewModel.onQrDialogDismissed()
-            chipView.animate()
-                .alpha(0f)
-                .translationY(20f)
-                .setDuration(150)
-                .withEndAction { chipView.isVisible = false }
-                .start()
+            updateLiveQrChip(null)
         }
 
-        if (!chipView.isVisible) {
-            chipView.alpha = 0f
-            chipView.translationY = 20f
+        if (!chipView.isVisible || previousQrResult == null) {
+            if (!chipView.isVisible) {
+                chipView.alpha = 0f
+                chipView.translationY = 20f
+            }
             chipView.isVisible = true
             chipView.animate()
                 .alpha(1f)
@@ -661,17 +668,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private val isGoogleLensAvailable by lazy { GoogleLensUtils.isGoogleLensAvailable(this) }
     private var hasBoundCameraOnce = false
+    private var cameraBindingOwner: Any? = null
+    private var readyCameraConfiguration: CameraConfiguration? = null
+    private var cameraOptionsObserver: Job? = null
 
-    private var viewFinderTouchEvent: MotionEvent? = null
+    private var adjustedViewFinderInGesture = false
     private val gestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                viewFinderTouchEvent = e
-                return false
-            }
-
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
             ): Boolean {
@@ -680,7 +684,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
                 // Vertical scroll: left half = zoom, right half = exposure (if enabled)
                 if (abs(distanceY) > abs(distanceX) * 1.1f && abs(distanceY) > 2f) {
-                    val splitEnabled = prefs.getBoolean("split_touch_scroll", true)
+                    adjustedViewFinderInGesture = true
+                    val splitEnabled = try {
+                        prefs.getBoolean("split_touch_scroll", true)
+                    } catch (_: ClassCastException) {
+                        true // Older restored settings may have used a different storage type.
+                    }
                     val halfWidth = viewFinder.width / 2f
                     val touchX = e1?.x ?: e2.x
                     val isLeftSide = !splitEnabled || touchX < halfWidth
@@ -712,20 +721,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             override fun onFling(
                 e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
             ): Boolean {
-                return e1?.let {
-                    if (!handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) &&
-                        abs(it.x - e2.x) > 75 * resources.displayMetrics.density
-                    ) {
-                        if (e2.x > it.x) {
-                            // Left to right
-                            stepCameraMode(-1)
-                        } else {
-                            // Right to left
-                            stepCameraMode(1)
-                        }
-                    }
-                    true
-                } ?: false
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                if (adjustedViewFinderInGesture || zoomGestureDetectorIsInProgress ||
+                    handler.hasMessages(MSG_ON_PINCH_TO_ZOOM) ||
+                    abs(dx) <= abs(dy) || abs(velocityX) <= abs(velocityY) ||
+                    abs(dx) <= 75 * resources.displayMetrics.density
+                ) return false
+
+                stepCameraMode(if (dx > 0f) -1 else 1)
+                return true
             }
         })
     }
@@ -733,6 +739,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         ZoomGestureDetector(this) {
             when (it) {
                 is ZoomGestureDetector.ZoomEvent.Begin -> {
+                    adjustedViewFinderInGesture = true
                     zoomGestureDetectorIsInProgress = true
                 }
 
@@ -937,15 +944,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         micButton.setOnClickListener { viewModel.toggleVideoMicrophoneEnabled() }
         settingsButton.setOnClickListener { openSettings() }
 
-        // Set secondary bottom bar button callbacks
-        googleLensButton.setOnClickListener {
-            dismissKeyguardAndRun {
-                GoogleLensUtils.launchGoogleLens(this)
-            }
-        }
-
         // Observe manual focus
         viewFinder.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                adjustedViewFinderInGesture = false
+                zoomGestureDetectorIsInProgress = false
+            }
             if (zoomGestureDetector.onTouchEvent(event) && zoomGestureDetectorIsInProgress) {
                 return@setOnTouchListener true
             }
@@ -972,11 +976,12 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                     // Hide preview blur
                     previewBlurView.isVisible = false
+                    previewBlurView.clearSnapshot()
 
                     // Ensure flash/torch state is applied now that capture session is active
                     viewModel.cameraController.flashMode = viewModel.flashMode.value
 
-                    // Apply restored manual controls (HDR, ISO, exposure, etc.)
+                    // Re-apply the complete option set when the live session is available.
                     updateManualControls()
 
                     // Issue capture if requested via assistant
@@ -1038,7 +1043,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             startTimerAndRun {
                 when (viewModel.cameraMode.value) {
-                    CameraMode.PHOTO, CameraMode.QR -> viewModel.takePhoto()
+                    CameraMode.PHOTO, CameraMode.QR -> viewModel.takePhoto(
+                        Event.PhotoProcessing(
+                            square = isSquareMode,
+                            cropThreeByTwo = is3_2Mode,
+                            aspectRatio = currentSelectedRatio,
+                            targetResolution = currentTargetResolution,
+                            filter = currentBbFilter.colorMatrix?.let { ColorMatrix(it) },
+                        )
+                    )
                     CameraMode.VIDEO -> viewModel.captureVideo()
                 }
             }
@@ -1070,7 +1083,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        // Set capture preview callback
+        // Set capture preview callbacks
+        capturePreviewLayout.onPreviewFailure = {
+            if (!isFinishing && !isDestroyed) applyCapturePreviewResult(false)
+        }
         capturePreviewLayout.onChoiceCallback = { input ->
             when (input) {
                 null -> {
@@ -1156,12 +1172,30 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     override fun onPause() {
+        // Do not deliver a previous foreground session's pending Gallery request after resume.
+        galleryOpenJob?.cancel()
+        shomerShutterPress = null
+        shomerSoftKeyDown = null
+        cancelShomerCountdown(showToast = false)
+        if (viewModel.cancelPendingVideoStart()) {
+            startShutterAnimation(ShutterAnimation.VideoEnd)
+        }
+        capturePreviewLayout.pausePreview()
+        // Explicit format/HDR/filter actions already save their own changes. Do not
+        // write retained UI values back after Settings has cleared remembered choices.
         super.onPause()
-        saveAllRememberedState()
+    }
+
+    override fun onStop() {
+        cameraBindingOwner = null
+        readyCameraConfiguration = null
+        cameraOptionsObserver?.cancel()
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        capturePreviewLayout.resumePreview()
         hideSystemBars()
     }
 
@@ -1169,6 +1203,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hideSystemBars()
+        } else {
+            shomerShutterPress = null
+            shomerSoftKeyDown = null
         }
     }
 
@@ -1213,8 +1250,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                         is Event.PhotoCaptureStatus.ImageSaved -> {
                             val savedUri = event.output.savedUri
-                            if (savedUri != null && (currentBbFilter != BbFilter.NONE || isSquareMode || is3_2Mode || currentSelectedRatio == AspectRatio.RATIO_16_9 || currentTargetResolution != null)) {
-                                processSavedPhoto(savedUri)
+                            // The post-processor encodes plain JPEG; preserve RAW and Ultra HDR.
+                            val canProcessAsJpeg = event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_JPEG ||
+                                event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
+                            if (savedUri != null && canProcessAsJpeg && event.processing.required) {
+                                processSavedPhoto(savedUri, event.processing)
                             }
                             if (!viewModel.inSingleCaptureMode.value) {
                                 onCapturedMedia(savedUri)
@@ -1232,8 +1272,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                             }
                         }
 
-                        is Event.PhotoCaptureStatus.Error -> {
-                            // Do nothing
+                        Event.PhotoCaptureStatus.Error -> {
+                            if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                Toast.makeText(this@CameraActivity, R.string.photo_capture_failed,
+                                    Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -1242,6 +1285,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         launch {
             viewModel.cameraConfiguration.collectLatest { cameraConfiguration ->
+                // STARTED collection can replay during an in-flight capture or recording.
+                // Keep the current binding until it is safe to apply the latest configuration.
+                viewModel.cameraState.first { it == CameraState.IDLE }
                 bindCameraUseCases(cameraConfiguration)
             }
         }
@@ -1257,9 +1303,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 videoFrameRateButton.isVisible = cameraMode == CameraMode.VIDEO
                 videoDynamicRangeButton.isVisible = cameraMode == CameraMode.VIDEO
                 micButton.isVisible = cameraMode == CameraMode.VIDEO
-
-                // Update secondary bottom bar buttons
-                googleLensButton.isVisible = cameraMode == CameraMode.QR && isGoogleLensAvailable
 
                 // Shomer: no shutter in QR mode, OK acts on the code instead
                 shutterButton.isInvisible = cameraMode == CameraMode.QR
@@ -1480,9 +1523,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         }
 
-        launch {
-            viewModel.capturedMedia.collectLatest { capturedMedia ->
-                updateGalleryButton(capturedMedia.firstOrNull(), false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            launch {
+                viewModel.capturedMedia.collectLatest { capturedMedia ->
+                    updateGalleryButton(capturedMedia.firstOrNull(), false)
+                }
             }
         }
 
@@ -1736,16 +1781,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                     }
                 )
 
-                // Update BlackBerry Top Bar HDR button (only if manual HDR is not active)
-                if (!isHdrEnabled) {
-                    btnBbHdr.setImageResource(
-                        when (photoEffect) {
-                            ExtensionMode.HDR -> R.drawable.ic_hdr_on_white_24dp
-                            ExtensionMode.AUTO -> R.drawable.ic_hdr_auto_white_24dp
-                            else -> R.drawable.ic_hdr_off_white_24dp
-                        }
-                    )
-                }
+                updateHdrIndicator(viewModel.currentCameraConfiguration as? CameraConfiguration.Photo)
             }
         }
 
@@ -1901,7 +1937,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         runOnUiThread {
                             startShutterAnimation(ShutterAnimation.VideoEnd)
                         }
-                        if (videoRecordEvent.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
+                        if (videoRecordEvent.outputResults.outputUri != Uri.EMPTY &&
+                            videoRecordEvent.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
+                        ) {
                             if (!viewModel.inSingleCaptureMode.value) {
                                 onCapturedMedia(videoRecordEvent.outputResults.outputUri)
                             } else {
@@ -1947,21 +1985,94 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     @androidx.camera.camera2.interop.ExperimentalCamera2Interop
     private fun updateManualControls() {
+        val cameraConfiguration = readyCameraConfiguration ?: return
         val camera2Control = viewModel.cameraController.camera2CameraControl ?: return
+        val camera2Options = cameraConfiguration.camera2Options
         val builder = CaptureRequestOptions.Builder()
-        // Do not pin AF_MODE here when focus is automatic: Camera2 interop options override
-        // CameraX, so forcing CONTINUOUS_PICTURE turned every tap-to-focus trigger into a
-        // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
-        // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
-        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-        if (isHdrEnabled) {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
-        } else {
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-            builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+            .setFrameRate(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
+                    else -> null
+                }
+            )
+            .setVideoStabilizationMode(
+                when (cameraConfiguration) {
+                    is CameraConfiguration.Video -> when (
+                        cameraConfiguration.enableVideoStabilization
+                    ) {
+                        true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
+                        false -> null
+                    }
+
+                    else -> null
+                }.let { requested ->
+                    (requested ?: VideoStabilizationMode.OFF).takeIf {
+                        cameraConfiguration.camera.supportedVideoStabilizationModes.contains(it)
+                    }
+                }
+            )
+            .setEdgeMode(camera2Options.edgeMode)
+            .setNoiseReductionMode(camera2Options.noiseReductionMode)
+            .setShadingMode(camera2Options.shadingMode)
+            .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
+            .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
+            .setHotPixelMode(camera2Options.hotPixelMode)
+
+        if (cameraConfiguration is CameraConfiguration.Photo) {
+            // Do not pin AF_MODE here when focus is automatic: Camera2 interop options override
+            // CameraX, so forcing CONTINUOUS_PICTURE turned every tap-to-focus trigger into a
+            // "lock current CAF state" (afState NOT_FOCUSED_LOCKED in ~200 ms, no new scan).
+            // CameraX already uses CONTINUOUS_PICTURE by default and switches to AUTO on tap.
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            if (cameraConfiguration.camera.supportsManualHdr) {
+                if (isHdrEnabled) {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
+                } else {
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                    builder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_DISABLED)
+                }
+            }
         }
-        camera2Control.setCaptureRequestOptions(builder.build())
+        updateHdrIndicator(cameraConfiguration as? CameraConfiguration.Photo)
+        // Camera2 replaces the entire interop option set, so send the bound mode
+        // options and photo-only user controls together.
+        cameraOptionsObserver?.cancel()
+        val bindingOwner = cameraBindingOwner
+        val update = try {
+            camera2Control.setCaptureRequestOptions(builder.build())
+        } catch (e: RuntimeException) {
+            Log.w(LOG_TAG, "Could not submit Camera2 options", e)
+            return
+        }
+        cameraOptionsObserver = lifecycleScope.launch {
+            try {
+                // Superseding this observer must not change the lens's pending request.
+                Futures.nonCancellationPropagating(update).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: CameraControl.OperationCanceledException) {
+                // CameraX can replace a pending request or close the session.
+            } catch (e: Exception) {
+                if (cameraBindingOwner === bindingOwner &&
+                    readyCameraConfiguration === cameraConfiguration &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    Log.w(LOG_TAG, "Camera2 rejected the current options", e)
+                }
+            }
+        }
+    }
+
+    private fun updateHdrIndicator(configuration: CameraConfiguration.Photo?) {
+        val manualHdr = configuration?.camera?.supportsManualHdr == true && isHdrEnabled
+        btnBbHdr.setImageResource(
+            when {
+                manualHdr || configuration?.extensionMode == ExtensionMode.HDR -> R.drawable.ic_hdr_on_white_24dp
+                configuration?.extensionMode == ExtensionMode.AUTO -> R.drawable.ic_hdr_auto_white_24dp
+                else -> R.drawable.ic_hdr_off_white_24dp
+            }
+        )
     }
 
     private fun applyFilter(filter: BbFilter) {
@@ -1975,7 +2086,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private fun processSavedPhoto(uri: Uri) {
+    private fun processSavedPhoto(uri: Uri, processing: Event.PhotoProcessing) {
+        var stagedJpeg: java.io.File? = null
+        var ownedBitmap: Bitmap? = null
+        fun own(bitmap: Bitmap): Bitmap {
+            val previous = ownedBitmap
+            ownedBitmap = bitmap
+            if (previous !== bitmap) previous?.recycle()
+            return bitmap
+        }
         try {
             val transform = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 ExifUtils.getTransform(pfd.fileDescriptor)
@@ -1986,78 +2105,83 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             } ?: return
 
             // Ensure upright orientation from EXIF so faces and documents align correctly
-            var outputBitmap = rawBitmap.transform(transform)
-            if (outputBitmap != rawBitmap) {
-                rawBitmap.recycle()
-            }
+            own(rawBitmap)
+            var outputBitmap = own(rawBitmap.transform(transform))
 
-            // 1. Crop according to active aspect ratio from full 4:3 sensor capture
-            if (isSquareMode) {
-                val size = minOf(outputBitmap.width, outputBitmap.height)
-                val x = (outputBitmap.width - size) / 2
-                val y = (outputBitmap.height - size) / 2
-                val square = Bitmap.createBitmap(outputBitmap, x, y, size, size)
-                if (outputBitmap != rawBitmap) outputBitmap.recycle()
-                outputBitmap = square
-            } else if (currentSelectedRatio == AspectRatio.RATIO_16_9 && !isSquareMode && !is3_2Mode) {
-                val isLandscape = outputBitmap.width >= outputBitmap.height
-                val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 9) / 16
-                val targetH = if (isLandscape) (outputBitmap.width * 9) / 16 else outputBitmap.height
-                if (targetW <= outputBitmap.width && targetH <= outputBitmap.height) {
-                    val x = (outputBitmap.width - targetW) / 2
-                    val y = (outputBitmap.height - targetH) / 2
-                    val cropped169 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
-                    outputBitmap = cropped169
-                }
-            } else if (is3_2Mode) {
-                val isLandscape = outputBitmap.width >= outputBitmap.height
-                val targetW = if (isLandscape) outputBitmap.width else (outputBitmap.height * 2) / 3
-                val targetH = if (isLandscape) (outputBitmap.width * 2) / 3 else outputBitmap.height
-                if (targetW <= outputBitmap.width && targetH <= outputBitmap.height) {
-                    val x = (outputBitmap.width - targetW) / 2
-                    val y = (outputBitmap.height - targetH) / 2
-                    val cropped32 = Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
-                    outputBitmap = cropped32
+            // CameraX prefers 4:3 but may return a different native aspect ratio.
+            val cropRatio = when {
+                processing.square -> 1 to 1
+                processing.cropThreeByTwo -> 3 to 2
+                processing.aspectRatio == AspectRatio.RATIO_16_9 -> 16 to 9
+                else -> null
+            }
+            cropRatio?.let { (ratioLong, ratioShort) ->
+                val width = outputBitmap.width
+                val height = outputBitmap.height
+                val sourceLong = maxOf(width, height)
+                val sourceShort = minOf(width, height)
+                val targetLong = minOf(sourceLong.toLong(), sourceShort.toLong() * ratioLong / ratioShort)
+                    .toInt().coerceAtLeast(1)
+                val targetShort = minOf(sourceShort.toLong(), sourceLong.toLong() * ratioShort / ratioLong)
+                    .toInt().coerceAtLeast(1)
+                val targetW = if (width >= height) targetLong else targetShort
+                val targetH = if (width >= height) targetShort else targetLong
+                if (targetW != width || targetH != height) {
+                    val x = (width - targetW) / 2
+                    val y = (height - targetH) / 2
+                    outputBitmap = own(Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH))
                 }
             }
 
             // 2. Scale to requested resolution if specified
-            val targetRes = currentTargetResolution
+            val targetRes = processing.targetResolution
             if (targetRes != null) {
                 val maxTarget = maxOf(targetRes.width, targetRes.height)
                 val maxCurr = maxOf(outputBitmap.width, outputBitmap.height)
                 if (maxCurr > maxTarget) {
                     val scale = maxTarget.toFloat() / maxCurr.toFloat()
-                    val targetW = (outputBitmap.width * scale).toInt()
-                    val targetH = (outputBitmap.height * scale).toInt()
+                    val targetW = (outputBitmap.width * scale).toInt().coerceAtLeast(1)
+                    val targetH = (outputBitmap.height * scale).toInt().coerceAtLeast(1)
                     val scaled = Bitmap.createScaledBitmap(outputBitmap, targetW, targetH, true)
-                    if (outputBitmap != rawBitmap) outputBitmap.recycle()
-                    outputBitmap = scaled
+                    outputBitmap = own(scaled)
                 }
             }
 
             // 3. Apply color filter if not NONE
-            val filterMatrix = currentBbFilter.colorMatrix
+            val filterMatrix = processing.filter
             if (filterMatrix != null) {
                 val filtered = Bitmap.createBitmap(
                     outputBitmap.width,
                     outputBitmap.height,
                     outputBitmap.config ?: Bitmap.Config.ARGB_8888
                 )
-                val canvas = Canvas(filtered)
-                val paint = Paint().apply {
-                    colorFilter = ColorMatrixColorFilter(filterMatrix)
+                var drawn = false
+                try {
+                    val canvas = Canvas(filtered)
+                    val paint = Paint().apply {
+                        colorFilter = ColorMatrixColorFilter(filterMatrix)
+                    }
+                    canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
+                    drawn = true
+                } finally {
+                    if (!drawn) filtered.recycle()
                 }
-                canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
-                if (outputBitmap != rawBitmap) outputBitmap.recycle()
-                outputBitmap = filtered
+                outputBitmap = own(filtered)
             }
 
-            // 4. Write back upright to URI
-            contentResolver.openOutputStream(uri, "wt")?.use { outputStream ->
-                outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)
+            // Encode completely before opening the original URI in truncate mode.
+            val temp = java.io.File.createTempFile("processed-photo-", ".jpg", cacheDir)
+            stagedJpeg = temp
+            temp.outputStream().use { outputStream ->
+                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)) {
+                    throw IOException("Could not encode processed photo")
+                }
+            }
+            if (temp.length() == 0L) throw IOException("Processed photo is empty")
+            temp.inputStream().use { inputStream ->
+                val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("No output stream for processed photo")
+                output.use { outputStream -> inputStream.copyTo(outputStream) }
             }
             try {
                 contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
@@ -2073,6 +2197,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Failed to post-process photo", e)
+        } finally {
+            ownedBitmap?.recycle()
+            stagedJpeg?.delete()
         }
     }
 
@@ -2167,6 +2294,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             "Trying to rebind camera while camera is not in IDLE state"
         }
 
+        val bindingOwner = Any()
+        cameraBindingOwner = bindingOwner
+        readyCameraConfiguration = null
+        cameraOptionsObserver?.cancel()
+
         if (hasBoundCameraOnce) {
             // Show blurred preview
             previewBlurView.freeze()
@@ -2250,7 +2382,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                         )
                     )
 
-                val targetRes = currentCaptureResolution ?: currentTargetResolution
+                // The remembered size is the cropped output, not necessarily a sensor mode.
+                val targetRes = currentTargetResolution?.let { outputSize ->
+                    getAvailableResolutions(
+                        cameraConfiguration.photoAspectRatio,
+                        isSquareMode,
+                        is3_2Mode,
+                        cameraConfiguration.camera.supportedPhotoResolutions,
+                    ).find { it.size == outputSize }?.captureSize
+                }
                 if (targetRes != null) {
                     resBuilder.setResolutionStrategy(
                         ResolutionStrategy(
@@ -2340,43 +2480,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
         // Wait for camera to be ready
         lifecycleScope.launch {
-            viewModel.cameraController.initializationFuture.await()
-
-            val camera2CameraControl = viewModel.cameraController.camera2CameraControl ?: run {
-                Log.wtf(LOG_TAG, "Camera2CameraControl not available even with camera ready?")
+            try {
+                viewModel.cameraController.initializationFuture.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (cameraBindingOwner === bindingOwner &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    Log.w(LOG_TAG, "Camera initialization failed", e)
+                    noCamera(R.string.error_camera_initialization)
+                }
+                return@launch
+            }
+            // A newer binding or onStop may have invalidated this initialization wait.
+            if (cameraBindingOwner !== bindingOwner ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) {
                 return@launch
             }
 
-            val camera2Options = cameraConfiguration.camera2Options
-
-            // Set Camera2 CaptureRequest options
-            camera2CameraControl.setCaptureRequestOptions(CaptureRequestOptions.Builder()
-                .setFrameRate(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> cameraConfiguration.videoFrameRate
-                        else -> null
-                    }
-                )
-                .setVideoStabilizationMode(
-                    when (cameraConfiguration) {
-                        is CameraConfiguration.Video -> when (
-                            cameraConfiguration.enableVideoStabilization
-                        ) {
-                            true -> VideoStabilizationMode.getMode(cameraConfiguration.camera)
-                            false -> null
-                        }
-
-                        else -> null
-                    } ?: VideoStabilizationMode.OFF
-                )
-                .setEdgeMode(camera2Options.edgeMode)
-                .setNoiseReductionMode(camera2Options.noiseReductionMode)
-                .setShadingMode(camera2Options.shadingMode)
-                .setColorCorrectionAberrationMode(camera2Options.colorCorrectionAberrationMode)
-                .setDistortionCorrectionMode(camera2Options.distortionCorrectionMode)
-                .setHotPixelMode(camera2Options.hotPixelMode)
-                .build()
-            )
+            readyCameraConfiguration = cameraConfiguration
+            updateManualControls()
 
             viewModel.cameraController.flashMode = viewModel.flashMode.value
         }
@@ -2455,37 +2580,75 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     }
 
     private fun openGallery() {
-        lifecycleScope.launch {
-            // secureMediaUris will be cleared if keyguard is unlocked
-            // or none of the items were found.
-            withContext(Dispatchers.IO) {
-                updateSecureMediaUris(keyguardManager.isKeyguardLocked)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (galleryOpenJob?.isCompleted == false) return
+
+        galleryOpenJob = lifecycleScope.launch {
+            // Capture callbacks and gallery state stay on the main thread. Only query an
+            // immutable snapshot in the background; new captures need their own check.
+            val snapshot = if (keyguardManager.isKeyguardLocked) {
+                secureMediaUris.toList()
+            } else {
+                secureMediaUris.clear()
+                emptyList()
+            }
+            val available = if (snapshot.isEmpty()) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) {
+                    val checked = mutableListOf<Uri>()
+                    for (uri in snapshot) {
+                        currentCoroutineContext().ensureActive()
+                        when (viewModel.fileExists(uri)) {
+                            true -> checked.add(uri)
+                            false -> Unit
+                            null -> return@withContext null
+                        }
+                    }
+                    checked
+                }
             }
 
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+
             if (keyguardManager.isKeyguardLocked) {
-                // In this state the only thing we can do is launch a secure review intent
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                    && secureMediaUris.isNotEmpty()
-                ) {
-                    val intent = Intent(
-                        MediaStore.ACTION_REVIEW_SECURE, secureMediaUris.first()
-                    ).apply {
-                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        if (secureMediaUris.size > 1) {
-                            clipData = ClipData.newUri(
-                                contentResolver, null, secureMediaUris[1]
-                            ).apply {
-                                for (i in 2 until secureMediaUris.size) {
-                                    addItem(contentResolver, ClipData.Item(secureMediaUris[i]))
+                if (available == null) {
+                    // A failed provider read is not deletion; keep the allowlist for retry.
+                    Toast.makeText(this@CameraActivity, R.string.shomer_gallery_check_unavailable,
+                        Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val unavailable = snapshot.toSet() - available.toSet()
+                secureMediaUris.removeAll(unavailable)
+                val reviewed = available.filter { it in secureMediaUris }
+                // Only exact, still-tracked items checked for this launch can be shared.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && reviewed.isNotEmpty()) {
+                    val intent = try {
+                        Intent(MediaStore.ACTION_REVIEW_SECURE, reviewed.first()).apply {
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            if (reviewed.size > 1) {
+                                clipData = ClipData.newUri(
+                                    contentResolver, null, reviewed[1]
+                                ).apply {
+                                    for (i in 2 until reviewed.size) {
+                                        addItem(contentResolver, ClipData.Item(reviewed[i]))
+                                    }
                                 }
                             }
                         }
+                    } catch (_: RuntimeException) {
+                        // ClipData consults the provider again for MIME metadata.
+                        Toast.makeText(this@CameraActivity, R.string.shomer_gallery_check_unavailable,
+                            Toast.LENGTH_SHORT).show()
+                        return@launch
                     }
                     runCatching {
                         startActivity(intent)
                         return@launch
                     }
                 }
+            } else {
+                secureMediaUris.clear()
             }
 
             galleryButtonUri?.also { uri ->
@@ -2522,17 +2685,31 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun openCapturePreview(uri: Uri, mediaType: MediaType) {
         runOnUiThread {
-            capturePreviewLayout.updateSource(uri, mediaType)
-            capturePreviewLayout.isVisible = true
-            capturePreviewLayout.focusConfirm()
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            shomerShutterPress = null
+            shomerSoftKeyDown = null
+            applyCapturePreviewResult(capturePreviewLayout.updateSource(uri, mediaType))
         }
     }
 
     private fun openCapturePreview(photoInputStream: InputStream) {
         runOnUiThread {
-            capturePreviewLayout.updateSource(photoInputStream)
-            capturePreviewLayout.isVisible = true
+            if (isFinishing || isDestroyed) {
+                runCatching { photoInputStream.close() }
+                return@runOnUiThread
+            }
+            shomerShutterPress = null
+            shomerSoftKeyDown = null
+            applyCapturePreviewResult(capturePreviewLayout.updateSource(photoInputStream))
+        }
+    }
+
+    private fun applyCapturePreviewResult(ready: Boolean) {
+        capturePreviewLayout.isVisible = ready
+        if (ready) {
             capturePreviewLayout.focusConfirm()
+        } else {
+            Toast.makeText(this, R.string.capture_preview_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2542,60 +2719,118 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      */
     private fun sendIntentResultAndExit(input: Any) {
         // The user confirmed the choice
-        var outputUri: Uri? = null
-        if (intent.extras?.containsKey(MediaStore.EXTRA_OUTPUT) == true) {
-            outputUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.extras?.getParcelable(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+        val outputUri = try {
+            val extras = intent.extras
+            if (extras?.containsKey(MediaStore.EXTRA_OUTPUT) == true) {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    extras.getParcelable(MediaStore.EXTRA_OUTPUT, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    (extras.get(MediaStore.EXTRA_OUTPUT) as? Uri)
+                }
+                if (uri == null || uri == Uri.EMPTY) {
+                    throw IllegalArgumentException("Invalid capture output URI")
+                }
+                uri
             } else {
-                @Suppress("DEPRECATION")
-                intent.extras?.get(MediaStore.EXTRA_OUTPUT) as Uri
+                null
             }
+        } catch (_: RuntimeException) {
+            if (input is InputStream) runCatching { input.close() }
+            setResult(RESULT_CANCELED)
+            finish()
+            return
         }
 
-        outputUri?.let {
+        if (outputUri != null) {
+            fun writeCapture(source: InputStream) {
+                val target = contentResolver.openOutputStream(outputUri, "wt")
+                    ?: throw IOException("No output stream")
+                target.use { source.copyTo(it) }
+            }
+
             try {
-                contentResolver.openOutputStream(it, "wt").use { outputStream ->
+                when (input) {
+                    is InputStream -> writeCapture(input)
+
+                    is Uri -> {
+                        // Acquire the saved video before truncating the caller's destination.
+                        val source = contentResolver.openInputStream(input)
+                            ?: throw IOException("No input stream")
+                        source.use {
+                            // If the caller points to the saved item itself, it is already there.
+                            if (input != outputUri) writeCapture(it)
+                        }
+                    }
+
+                    else -> throw IllegalStateException("Input is not Uri or InputStream")
+                }
+                setResult(RESULT_OK)
+            } catch (_: IOException) {
+                Log.e(LOG_TAG, "Failed to copy capture output")
+                setResult(RESULT_CANCELED)
+            } catch (_: RuntimeException) {
+                Log.e(LOG_TAG, "Capture output provider failed")
+                setResult(RESULT_CANCELED)
+            } finally {
+                if (input is InputStream) runCatching { input.close() }
+            }
+        } else {
+            try {
+                val result = Intent().apply {
                     when (input) {
-                        is InputStream -> input.use {
-                            input.copyTo(outputStream!!)
+                        is InputStream -> {
+                            // No output URI provided; return a downscaled photo inline.
+                            action = "inline-data"
+                            val scaledAndRotatedBitmap = input.use {
+                                val transform = ExifUtils.getTransform(it)
+                                // The preview supplies a rewindable stream. Sample from bounds
+                                // before decoding so an inline result never needs full-size pixels.
+                                it.mark(Int.MAX_VALUE)
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeStream(it, null, bounds)
+                                it.reset()
+                                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                                    throw IOException("No inline capture dimensions")
+                                }
+                                val sample = Integer.highestOneBit(
+                                    (maxOf(bounds.outWidth, bounds.outHeight) /
+                                        SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS).coerceAtLeast(1)
+                                )
+                                val decoded = BitmapFactory.decodeStream(
+                                    it, null, BitmapFactory.Options().apply { inSampleSize = sample }
+                                ) ?: throw IOException("No inline capture bitmap")
+                                var scaled = decoded
+                                var result: Bitmap? = null
+                                try {
+                                    scaled = decoded.scale(SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS)
+                                    scaled.transform(transform).also { result = it }
+                                } finally {
+                                    if (decoded !== scaled && decoded !== result) decoded.recycle()
+                                    if (scaled !== result) scaled.recycle()
+                                }
+                            }
+                            putExtra("data", scaledAndRotatedBitmap)
                         }
 
-                        is Uri -> contentResolver.openInputStream(input).use { inputStream ->
-                            inputStream!!.copyTo(outputStream!!)
+                        is Uri -> {
+                            data = input
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            putExtra(MediaStore.EXTRA_OUTPUT, input)
                         }
 
                         else -> throw IllegalStateException("Input is not Uri or InputStream")
                     }
                 }
-
-                setResult(RESULT_OK)
-            } catch (exc: FileNotFoundException) {
-                Log.e(LOG_TAG, "Failed to open URI")
+                setResult(RESULT_OK, result)
+            } catch (_: IOException) {
+                Log.e(LOG_TAG, "Failed to decode inline capture result")
+                setResult(RESULT_CANCELED)
+            } catch (_: RuntimeException) {
+                Log.e(LOG_TAG, "Failed to prepare inline capture result")
                 setResult(RESULT_CANCELED)
             }
-        } ?: setResult(RESULT_OK, Intent().apply {
-            when (input) {
-                is InputStream -> {
-                    // No output URI provided, so return the photo inline as a downscaled Bitmap.
-                    action = "inline-data"
-                    val transform = ExifUtils.getTransform(input)
-                    val bitmap = input.use { BitmapFactory.decodeStream(input) }
-                    val scaledAndRotatedBitmap = bitmap.scale(
-                        SINGLE_CAPTURE_INLINE_MAX_SIDE_LEN_PIXELS
-                    ).transform(transform)
-                    putExtra("data", scaledAndRotatedBitmap)
-                }
-
-                is Uri -> {
-                    // We saved the media (video), so return the URI that we saved.
-                    data = input
-                    flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    putExtra(MediaStore.EXTRA_OUTPUT, input)
-                }
-
-                else -> throw IllegalStateException("Input is not Uri or InputStream")
-            }
-        })
+        }
 
         finish()
     }
@@ -2616,23 +2851,32 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
 
         val previousCameraState = viewModel.cameraState.value
+        val countdownMode = viewModel.cameraMode.value
         viewModel.cameraState.value = CameraState.COUNTDOWN
 
         countDownView.onPreviewAreaChanged(Rect().apply {
             viewFinder.getGlobalVisibleRect(this)
         })
         countDownView.startCountDown(timerModeSeconds) {
-            viewModel.cameraState.value = previousCameraState
-            runnable()
+            if (viewModel.cameraState.value == CameraState.COUNTDOWN) {
+                viewModel.cameraState.value = previousCameraState
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    !isFinishing && viewModel.cameraMode.value == countdownMode
+                ) {
+                    runnable()
+                } else if (countdownMode == CameraMode.VIDEO) {
+                    startShutterAnimation(ShutterAnimation.VideoEnd)
+                }
+            }
         }
     }
 
     /**
      * Show a toast warning the user that no camera is available and close the activity.
      */
-    private fun noCamera() {
+    private fun noCamera(message: Int = R.string.error_no_cameras_available) {
         Toast.makeText(
-            this, R.string.error_no_cameras_available, Toast.LENGTH_LONG
+            this, message, Toast.LENGTH_LONG
         ).show()
         finish()
     }
@@ -2652,18 +2896,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             item?.let {
                 secureMediaUris.addFirst(it)
             }
-        }
-    }
-
-    /**
-     * If keyguard is not locked, remove any URIs that were stored while in the secure camera state.
-     * Otherwise, remove any URIs that no longer exist.
-     */
-    private fun updateSecureMediaUris(keyguardLocked: Boolean) {
-        if (!keyguardLocked) {
-            secureMediaUris.clear()
-        } else {
-            secureMediaUris.removeIf { !viewModel.fileExists(it) }
         }
     }
 
@@ -2747,6 +2979,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * instead of moving a focus highlight between on-screen views.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (shomerShutterPress?.down?.keyCode != event.keyCode) shomerShutterPress = null
+            if (shomerSoftKeyDown?.keyCode != event.keyCode) shomerSoftKeyDown = null
+        }
         // Shomer: the "use this shot?" screen (other apps asking for a photo) is driven by
         // the soft keys and OK, not by moving focus between its two buttons.
         if (capturePreviewLayout.isVisible && capturePreviewLayout.handleShomerKey(event)) {
@@ -2771,6 +3007,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         val index = SHOMER_MODE_ORDER.indexOf(viewModel.cameraMode.value)
         if (index < 0) return
         val target = SHOMER_MODE_ORDER.getOrNull(index + direction) ?: return
+        shomerShutterPress = null
         viewModel.setCameraMode(target)
     }
 
@@ -2786,8 +3023,17 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // Shomer: the soft-key menu, when open
     private var shomerMenu: ShomerListDialog? = null
 
-    // Shomer: OK key-down already handled (countdown cancel / video start-stop); ignore its key-up
-    private var shomerSwallowOkUp = false
+    private data class ShomerShutterPress(
+        val down: KeyEvent,
+        val mode: CameraMode,
+        val qrResult: QrResult?,
+    )
+
+    private fun KeyEvent.matchesShomerRelease(up: KeyEvent) = keyCode == up.keyCode &&
+        deviceId == up.deviceId && source == up.source && downTime == up.downTime
+
+    private var shomerShutterPress: ShomerShutterPress? = null
+    private var shomerSoftKeyDown: KeyEvent? = null
 
     /**
      * Shomer: refresh the mode strip and the soft-key hints at the bottom of the screen.
@@ -2856,14 +3102,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     /**
      * Shomer: cancel a running timer countdown (Photo or Video).
      */
-    private fun cancelShomerCountdown(): Boolean {
+    private fun cancelShomerCountdown(showToast: Boolean = true): Boolean {
         if (viewModel.cameraState.value != CameraState.COUNTDOWN) return false
         countDownView.cancelCountDown()
         viewModel.cameraState.value = CameraState.IDLE
         if (viewModel.cameraMode.value == CameraMode.VIDEO) {
             startShutterAnimation(ShutterAnimation.VideoEnd)
         }
-        Toast.makeText(this, R.string.shomer_countdown_cancelled, Toast.LENGTH_SHORT).show()
+        if (showToast) {
+            Toast.makeText(this, R.string.shomer_countdown_cancelled, Toast.LENGTH_SHORT).show()
+        }
         return true
     }
 
@@ -2872,27 +3120,29 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
      * Countdown: cancel it. Video: start/stop on key-down. Photo/QR act on key-up.
      */
     private fun onShomerShutterDown(event: KeyEvent?) {
-        if (event?.repeatCount != 0) return
-        if (cancelShomerCountdown()) {
-            shomerSwallowOkUp = true
-            return
-        }
-        if (viewModel.cameraMode.value == CameraMode.VIDEO) {
+        if (event == null || event.repeatCount != 0) return
+        shomerShutterPress = null
+        if (event.isCanceled || cancelShomerCountdown()) return
+
+        val mode = viewModel.cameraMode.value
+        if (mode == CameraMode.VIDEO) {
             if (viewModel.isShutterButtonEnabled.value) {
                 shutterButton.performClick()
             }
-            shomerSwallowOkUp = true
+            return
         }
+        shomerShutterPress = ShomerShutterPress(
+            KeyEvent(event), mode, if (mode == CameraMode.QR) actionableLiveQrResult() else null
+        )
     }
 
     private fun onShomerShutterUp(event: KeyEvent?) {
-        if (shomerSwallowOkUp) {
-            shomerSwallowOkUp = false
-            return
-        }
-        if (event?.isCanceled == true) return
+        val press = shomerShutterPress ?: return
+        if (event == null || !press.down.matchesShomerRelease(event)) return
+        shomerShutterPress = null
+        if (event.isCanceled || press.mode != viewModel.cameraMode.value) return
         when (viewModel.cameraMode.value) {
-            CameraMode.QR -> handleQrOk()
+            CameraMode.QR -> handleQrOk(press.qrResult)
             CameraMode.PHOTO -> if (viewModel.isShutterButtonEnabled.value) {
                 shutterButton.performClick()
             }
@@ -3020,7 +3270,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 dialog.push(getString(R.string.shomer_menu_aspect_ratio)) { aspectRatioItems() }
             }
             items += ShomerListDialog.Item(
-                getString(R.string.shomer_menu_resolution), currentResolutionLabel
+                getString(R.string.shomer_menu_resolution),
+                currentResolutionLabel ?: getString(R.string.shomer_value_auto),
             ) { dialog ->
                 dialog.push(getString(R.string.shomer_menu_resolution)) { resolutionItems() }
             }
@@ -3029,18 +3280,21 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             ) { dialog ->
                 dialog.push(getString(R.string.shomer_menu_capture_mode)) { captureModeItems() }
             }
-            items += ShomerListDialog.Item(
-                getString(R.string.shomer_menu_hdr), onOff(isHdrEnabled)
-            ) { dialog ->
-                isHdrEnabled = !isHdrEnabled
-                btnBbHdr.tag = if (isHdrEnabled) "HDR ON" else "HDR OFF"
-                btnBbHdr.setImageResource(
-                    if (isHdrEnabled) R.drawable.ic_hdr_on_white_24dp
-                    else R.drawable.ic_hdr_off_white_24dp
-                )
-                saveHdrState()
-                updateManualControls()
-                refreshShomerMenuSoon(dialog)
+            val hdrCamera = (viewModel.currentCameraConfiguration as? CameraConfiguration.Photo)?.camera
+            if (hdrCamera?.supportsManualHdr == true) {
+                items += ShomerListDialog.Item(
+                    getString(R.string.shomer_menu_hdr), onOff(isHdrEnabled)
+                ) { dialog ->
+                    val current = viewModel.currentCameraConfiguration as? CameraConfiguration.Photo
+                    if (current?.camera === hdrCamera) {
+                        isHdrEnabled = !isHdrEnabled
+                        btnBbHdr.tag = if (isHdrEnabled) "HDR ON" else "HDR OFF"
+                        saveHdrState()
+                        updateHdrIndicator(current)
+                        updateManualControls()
+                    }
+                    refreshShomerMenuSoon(dialog)
+                }
             }
             items += ShomerListDialog.Item(
                 getString(R.string.shomer_menu_filter), getString(currentBbFilter.titleRes)
@@ -3179,16 +3433,15 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 )
                 saveAspectRatioState()
 
-                val resList = getAvailableResolutions(ratio, square, threeTwo)
-                (resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull())?.let {
-                    currentTargetResolution = it.size
-                    currentCaptureResolution = it.captureSize
-                    currentResolutionLabel = it.label
+                if (currentTargetResolution != null) {
+                    val resList = getAvailableResolutions(ratio, square, threeTwo)
+                    val option = resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull()
+                    currentTargetResolution = option?.size
+                    currentResolutionLabel = option?.label
                     saveResolutionState()
                 }
 
                 viewModel.setPhotoAspectRatio(if (square || threeTwo) AspectRatio.RATIO_4_3 else ratio)
-                viewModel.rebindCamera()
                 dialog.pop()
             }
         }
@@ -3196,14 +3449,24 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     private fun resolutionItems(): List<ShomerListDialog.Item> {
         val resList = getAvailableResolutions(currentSelectedRatio, isSquareMode, is3_2Mode)
-        val selected = resList.find { it.size == currentTargetResolution } ?: resList.firstOrNull()
-        return resList.map { option ->
+        val selected = resList.find { it.size == currentTargetResolution }
+        val automatic = ShomerListDialog.Item(
+            getString(R.string.shomer_value_auto), marked = currentTargetResolution == null,
+        ) { dialog ->
+            if (currentTargetResolution != null) {
+                currentTargetResolution = null
+                currentResolutionLabel = null
+                saveResolutionState()
+                viewModel.rebindPhotoResolution()
+            }
+            dialog.pop()
+        }
+        return listOf(automatic) + resList.map { option ->
             ShomerListDialog.Item(option.label, option.mp, marked = option == selected) { dialog ->
                 currentTargetResolution = option.size
-                currentCaptureResolution = option.captureSize
                 currentResolutionLabel = option.label
                 saveResolutionState()
-                viewModel.rebindCamera()
+                viewModel.rebindPhotoResolution()
                 dialog.pop()
             }
         }
@@ -3246,20 +3509,26 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     /**
      * Shomer: OK in QR mode acts on the code in view.
      */
-    private fun handleQrOk() {
-        val qrResult = currentLiveQrResult ?: viewModel.liveQrResult.value
+    private fun handleQrOk(qrResult: QrResult?) {
+        // OK belongs to the code shown when the press began, not its replacement.
+        if (qrResult !== actionableLiveQrResult()) return
         if (qrResult == null) {
             Toast.makeText(this, R.string.shomer_qr_no_code, Toast.LENGTH_SHORT).show()
             return
         }
 
-        val firstAction = qrResult.actions.firstOrNull { it.pendingIntent != null }
+        val firstAction = qrResult.actions.firstOrNull()
         val copyText = qrResult.copyText
-            ?: qrResult.text.takeIf { firstAction == null }
+            ?: qrResult.text.takeIf { firstAction?.pendingIntent == null }
 
         if (copyText != null) {
-            val clipboardManager = getSystemService(ClipboardManager::class.java)
-            clipboardManager?.setPrimaryClip(ClipData.newPlainText("QR", copyText))
+            val clipboardManager = getSystemService(ClipboardManager::class.java) ?: return
+            try {
+                clipboardManager.setPrimaryClip(ClipData.newPlainText("QR", copyText))
+            } catch (_: RuntimeException) {
+                // A denied clipboard write is not a successful copy.
+                return
+            }
             Toast.makeText(this, R.string.shomer_qr_copied, Toast.LENGTH_SHORT).show()
             return
         }
@@ -3291,7 +3560,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU ||
             keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
         ) {
-            // Shomer: soft keys act on key-up
+            // Require an initial press on this screen before acting on key-up.
+            if (event != null && event.repeatCount == 0) {
+                shomerSoftKeyDown = if (event.isCanceled) null else KeyEvent(event)
+            }
             return true
         }
 
@@ -3334,7 +3606,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 GestureAction.FOCUS -> {
                     if (event?.repeatCount == 0) {
-                        viewFinderTouchEvent = null
                         viewFinder.performClick()
                     }
                     true
@@ -3384,16 +3655,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU) {
-            if (event?.isCanceled != true) {
-                openShomerMenu()
-            }
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
-            if (event?.isCanceled != true) {
-                onShomerSoftRight()
+        if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU ||
+            keyCode == KeyEvent.KEYCODE_SOFT_RIGHT
+        ) {
+            val down = shomerSoftKeyDown
+            if (event != null && down?.matchesShomerRelease(event) == true) {
+                shomerSoftKeyDown = null
+                if (!event.isCanceled) {
+                    if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) onShomerSoftRight()
+                    else openShomerMenu()
+                }
             }
             return true
         }
@@ -3434,7 +3705,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                 GestureAction.DEFAULT -> {
                     if (hardwareKey.supportsDefault) {
-                        super.onKeyDown(keyCode, event)
+                        super.onKeyUp(keyCode, event)
                     } else {
                         Log.wtf(
                             LOG_TAG,

@@ -284,17 +284,17 @@ internal fun Bitmap.scale(maxSideLen: Int): Bitmap {
         newHeight = if (newWidth == width) {
             height
         } else {
-            (newWidth.toFloat() / aspectRatio).toInt()
+            (newWidth.toFloat() / aspectRatio).toInt().coerceAtLeast(1)
         }
     } else {
         newHeight = min(height, maxSideLen)
         newWidth = if (newHeight == height) {
             width
         } else {
-            (newHeight * aspectRatio).toInt()
+            (newHeight * aspectRatio).toInt().coerceAtLeast(1)
         }
     }
-    return if (width == newWidth) {
+    return if (width == newWidth && height == newHeight) {
         this
     } else {
         scale(newWidth, newHeight)

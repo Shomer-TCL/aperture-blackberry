@@ -33,8 +33,10 @@ import androidx.core.location.LocationRequestCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.shareIn
@@ -369,9 +372,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             initialValue = false
         )
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        powerManager.thermalStatusFlow().mapLatest { thermalStatus ->
+        powerManager.thermalStatusFlow().mapNotNull { thermalStatus ->
             when (thermalStatus) {
                 PowerManager.THERMAL_STATUS_NONE -> ThermalStatus.NONE
                 PowerManager.THERMAL_STATUS_LIGHT -> ThermalStatus.LIGHT
@@ -380,7 +382,8 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                 PowerManager.THERMAL_STATUS_CRITICAL -> ThermalStatus.CRITICAL
                 PowerManager.THERMAL_STATUS_EMERGENCY -> ThermalStatus.EMERGENCY
                 PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalStatus.SHUTDOWN
-                else -> error("Unknown thermal status: $thermalStatus")
+                // Keep the last known status instead of stopping thermal/UI updates.
+                else -> null
             }
         }
     } else {
@@ -701,6 +704,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
      * Video [Recording].
      */
     val videoRecording = MutableStateFlow<Recording?>(null)
+    private var pendingVideoStart: Job? = null
 
     val isVideoMicButtonEnabled = combine(
         cameraState,
@@ -948,7 +952,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         )
     }
 
-    fun takePhoto() {
+    fun takePhoto(processing: Event.PhotoProcessing = Event.PhotoProcessing()) {
         // Bail out if a photo is already being taken
         if (cameraState.value == CameraState.TAKING_PHOTO) {
             return
@@ -1031,47 +1035,58 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     Event.PhotoCaptureStatus.ImageSaved(
                         output,
                         photoOutputStream,
+                        imageOutputFormat,
+                        processing,
                     )
                 )
             }
 
             override fun onError(exc: ImageCaptureException) {
-                emitEvent(Event.PhotoCaptureStatus.Error(exc))
-
                 Log.e(LOG_TAG, "Photo capture failed", exc)
                 cameraState.value = CameraState.IDLE
+                emitEvent(Event.PhotoCaptureStatus.Error)
             }
         }
 
-        cameraController.flashMode = flashMode.value
+        try {
+            cameraController.flashMode = flashMode.value
 
-        when (imageOutputFormat) {
-            ImageCapture.OUTPUT_FORMAT_RAW_JPEG -> {
-                // Create output options object which contains raw file + metadata
-                val rawOutputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
-                    applicationContext.contentResolver,
-                    ImageCapture.Metadata().apply {
-                        if (!inSingleCaptureMode.value) {
-                            location = this@CameraViewModel.location.value
-                        }
-                    },
-                    "image/x-adobe-dng",
-                    timestamp,
-                )
+            when (imageOutputFormat) {
+                ImageCapture.OUTPUT_FORMAT_RAW_JPEG -> {
+                    // Create output options object which contains raw file + metadata
+                    val rawOutputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
+                        applicationContext.contentResolver,
+                        ImageCapture.Metadata().apply {
+                            if (!inSingleCaptureMode.value) {
+                                location = this@CameraViewModel.location.value
+                            }
+                        },
+                        "image/x-adobe-dng",
+                        timestamp,
+                    )
 
-                cameraController.takePicture(
-                    rawOutputOptions,
+                    cameraController.takePicture(
+                        rawOutputOptions,
+                        outputOptions,
+                        ContextCompat.getMainExecutor(applicationContext),
+                        onImageSavedCallback,
+                    )
+                }
+
+                else -> cameraController.takePicture(
                     outputOptions,
                     ContextCompat.getMainExecutor(applicationContext),
                     onImageSavedCallback,
                 )
             }
-
-            else -> cameraController.takePicture(
-                outputOptions,
-                ContextCompat.getMainExecutor(applicationContext),
-                onImageSavedCallback,
-            )
+        } catch (e: IllegalStateException) {
+            Log.w(LOG_TAG, "Could not start photo capture", e)
+            cameraState.value = CameraState.IDLE
+            emitEvent(Event.PhotoCaptureStatus.Error)
+        } catch (e: SecurityException) {
+            Log.w(LOG_TAG, "Could not start photo capture", e)
+            cameraState.value = CameraState.IDLE
+            emitEvent(Event.PhotoCaptureStatus.Error)
         }
     }
 
@@ -1100,63 +1115,94 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         // Play shutter sound
         val delayTime = if (cameraSoundsUtils.playStartVideoRecording()) 500L else 0L
 
-        viewModelScope.launch {
+        // Publish the cancellable delay before it can run, even when delayTime is zero.
+        pendingVideoStart = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(delayTime)
+            pendingVideoStart = null
 
-            // Start recording
-            videoRecording.value = cameraController.startRecording(
-                outputOptions,
-                videoAudioConfig,
-                cameraExecutor,
-            ) {
-                viewModelScope.launch {
-                    videoRecordEvent.emit(it)
-                }
-
-                when (it) {
-                    is VideoRecordEvent.Start -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO
+            try {
+                // Start recording
+                videoRecording.value = cameraController.startRecording(
+                    outputOptions,
+                    videoAudioConfig,
+                    // Serialize callbacks with start/stop and handle publication on the main thread.
+                    ContextCompat.getMainExecutor(applicationContext),
+                ) {
+                    viewModelScope.launch {
+                        videoRecordEvent.emit(it)
                     }
 
-                    is VideoRecordEvent.Pause -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
-                    }
-
-                    is VideoRecordEvent.Resume -> {
-                        cameraState.value = CameraState.RECORDING_VIDEO
-                    }
-
-                    is VideoRecordEvent.Status -> {
-                        videoRecordingDuration.value = it.recordingStats.recordedDurationNanos
-                    }
-
-                    is VideoRecordEvent.Finalize -> {
-                        cameraSoundsUtils.playStopVideoRecording()
-                        if (it.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
-                            Log.d(
-                                LOG_TAG,
-                                "Video capture succeeded: ${it.outputResults.outputUri}",
-                            )
-
-                            if (!inSingleCaptureMode.value) {
-                                mediaRepository.broadcastNewVideo(it.outputResults.outputUri)
-                            }
+                    when (it) {
+                        is VideoRecordEvent.Start -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO
                         }
-                        cameraState.value = CameraState.IDLE
-                        videoRecording.value = null
+
+                        is VideoRecordEvent.Pause -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO_PAUSED
+                        }
+
+                        is VideoRecordEvent.Resume -> {
+                            cameraState.value = CameraState.RECORDING_VIDEO
+                        }
+
+                        is VideoRecordEvent.Status -> {
+                            videoRecordingDuration.value = it.recordingStats.recordedDurationNanos
+                        }
+
+                        is VideoRecordEvent.Finalize -> {
+                            cameraSoundsUtils.playStopVideoRecording()
+                            val uri = it.outputResults.outputUri
+                            if (uri != Uri.EMPTY &&
+                                it.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA
+                            ) {
+                                Log.d(
+                                    LOG_TAG,
+                                    "Video capture succeeded: $uri",
+                                )
+
+                                if (!inSingleCaptureMode.value) {
+                                    mediaRepository.broadcastNewVideo(uri)
+                                }
+                            }
+                            cameraState.value = CameraState.IDLE
+                            videoRecording.value = null
+                        }
                     }
                 }
+            } catch (e: IllegalStateException) {
+                Log.w(LOG_TAG, "Could not start video recording", e)
+                videoRecording.value = null
+                cameraState.value = CameraState.IDLE
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "Could not start video recording", e)
+                videoRecording.value = null
+                cameraState.value = CameraState.IDLE
             }
         }
+        pendingVideoStart?.start()
+    }
+
+    fun cancelPendingVideoStart(): Boolean {
+        val pending = pendingVideoStart ?: return false
+        pendingVideoStart = null
+        pending.cancel()
+        if (cameraState.value == CameraState.PRE_RECORDING_VIDEO) {
+            cameraState.value = CameraState.IDLE
+        }
+        return true
     }
 
     fun onVideoRecordingStateButtonPress() {
-        when (cameraState.value) {
-            CameraState.RECORDING_VIDEO -> videoRecording.value?.pause()
-            CameraState.RECORDING_VIDEO_PAUSED -> videoRecording.value?.resume()
-            else -> error(
-                "videoRecordingStateButton clicked while in invalid state: ${cameraState.value}"
-            )
+        val recording = videoRecording.value ?: return
+        try {
+            when (cameraState.value) {
+                CameraState.RECORDING_VIDEO -> recording.pause()
+                CameraState.RECORDING_VIDEO_PAUSED -> recording.resume()
+                // A queued click may arrive after the recorder has finalized.
+                else -> Unit
+            }
+        } catch (e: IllegalStateException) {
+            Log.w(LOG_TAG, "Video recording state changed before the action", e)
         }
     }
 
@@ -1315,18 +1361,16 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
             cameraConfiguration.copy(
                 photoAspectRatio = aspectRatio,
+                resolutionRevision = cameraConfiguration.resolutionRevision + 1L,
             )
         }
 
     /**
-     * Force a rebind of the camera configuration.
+     * Rebind photo use cases when the desired resolution changes without a ratio change.
      */
-    fun rebindCamera() =
-        updateConfiguration<CameraConfiguration> { cameraConfiguration ->
-            createInitialCameraConfiguration(
-                camera = cameraConfiguration.camera,
-                cameraMode = cameraConfiguration.cameraMode,
-            )
+    fun rebindPhotoResolution() =
+        updateConfiguration<CameraConfiguration.Photo> { cameraConfiguration ->
+            cameraConfiguration.copy(resolutionRevision = cameraConfiguration.resolutionRevision + 1L)
         }
 
     fun setCaptureModePreference(mode: Int, zsl: Boolean) {
@@ -1527,7 +1571,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
         hardwareKey: HardwareKey,
     ) = preferencesRepository.hardwareKeyActionPreferences[
         hardwareKey
-    ]?.value ?: hardwareKey.defaultAction
+    ]?.value?.takeIf(hardwareKey::supportsAction) ?: hardwareKey.defaultAction
 
     fun getHardwareKeyInvert(
         hardwareKey: HardwareKey,
@@ -1617,7 +1661,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
 
             CameraConfiguration.Photo(
                 camera = camera,
-                extensionMode = preferencesRepository.photoEffect.value,
+                extensionMode = preferencesRepository.photoEffect.value.takeIf {
+                    camera.supportsExtensionMode(it)
+                } ?: ExtensionMode.NONE,
                 camera2Options = buildPhotoCamera2Options(camera, photoCaptureMode),
                 photoCaptureMode = photoCaptureMode,
                 photoAspectRatio = preferencesRepository.photoAspectRatio.value,
