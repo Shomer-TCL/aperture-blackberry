@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Run one private, synthetic smoke test on the disposable CI emulator."""
+
+import subprocess
+import time
+
+SERIAL = "emulator-5554"
+
+
+def adb(*args, check=True):
+    result = subprocess.run(
+        ["adb", "-s", SERIAL, *args], text=True, capture_output=True,
+        timeout=35, check=False,
+    )
+    if check and result.returncode:
+        raise RuntimeError(f"adb {args!r} failed: {result.stderr.strip()}")
+    return result.stdout if result.returncode == 0 else ""
+
+
+def eventually(label, probe, seconds=40):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        if value := probe():
+            return value
+        time.sleep(0.6)
+    raise RuntimeError(f"Timed out waiting for {label}")
+
+
+def active(activity):
+    return any(
+        "resumedactivity" in line.lower() and f"{PACKAGE}/{activity}" in line
+        for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
+    )
+
+
+def start(activity):
+    result = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/{activity}")
+    if "Status: ok" not in result:
+        raise RuntimeError(f"App launch failed: {result.strip()}")
+    eventually(activity, lambda: active(activity))
+
+
+def key(code):
+    adb("shell", "input", "keyevent", code)
+
+
+def app_file(name):
+    return adb("shell", "run-as", PACKAGE, "cat", f"files/{name}", check=False)
+
+
+import xml.etree.ElementTree as ET
+
+
+def nodes():
+    path = "/data/local/tmp/shomer-test-ui.xml"
+    adb("shell", "rm", "-f", path)
+    adb("shell", "uiautomator", "dump", path, check=False)
+    try:
+        return [n.attrib for n in ET.fromstring(
+            adb("shell", "cat", path, check=False)).iter("node")]
+    except ET.ParseError:
+        return []
+
+
+def visible(text):
+    return next((n for n in nodes() if n.get("text") == text), None)
+
+
+import re
+
+PACKAGE = "com.shomer.camera"
+MAIN = "com.shomer.camera.CameraActivity"
+
+
+def images():
+    result = adb(
+        "shell", "content", "query", "--uri", "content://media/external/images/media",
+        "--projection", "_id:_size:owner_package_name:is_pending",
+    )
+    found = {}
+    for line in result.splitlines():
+        if f"owner_package_name={PACKAGE}" not in line or "is_pending=0" not in line:
+            continue
+        identifier = re.search(r"\b_id=(\d+)", line)
+        size = re.search(r"\b_size=(\d+)", line)
+        if identifier and size and int(size.group(1)) > 0:
+            found[int(identifier.group(1))] = int(size.group(1))
+    return found
+
+
+def main():
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    before = images()
+    start(MAIN)
+    # Wait for CameraX to bind and enable the actual shutter.
+    eventually("enabled capture control", lambda: any(
+        n.get("resource-id", "").endswith(":id/shutterButton")
+        and n.get("enabled") == "true" for n in nodes()
+    ), seconds=70)
+    key("KEYCODE_DPAD_CENTER")
+    eventually("a new nonempty published Camera photo",
+               lambda: set(images()) - set(before), seconds=45)
+    print("Camera smoke passed: D-pad shutter saved a nonempty photo to MediaStore.")
+
+
+if __name__ == "__main__":
+    main()

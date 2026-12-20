@@ -1,0 +1,79 @@
+name: Camera Android E2E
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/e2e.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  android-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_SERIAL: emulator-5554
+      IMAGE: system-images;android-30;default;x86_64
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16eb13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/app/keystore/
+      - name: Set up SDK and build debug APK with an ephemeral key
+        shell: bash
+        run: |
+          test ! -e app/keystore
+          python3 -B -m unittest discover -s tests -v
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" --install 'platforms;android-36' 'build-tools;35.0.0' platform-tools emulator "$IMAGE"
+          # Only alter this disposable checkout. Normal local/release signing is unchanged.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          text = path.read_text(encoding="utf-8")
+          text, configs = re.subn(r"(?ms)^    signingConfigs \{\n.*?^    \}\n", "", text)
+          text, references = re.subn(r'(?m)^            signingConfig = signingConfigs\.getByName\("blackberry"\)\n', "", text)
+          if configs != 1 or references != 2:
+              raise SystemExit("Camera signing configuration changed; review isolated CI setup")
+          path.write_text(text, encoding="utf-8")
+          PY
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Boot disposable Android 11 emulator and run keypad smoke
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n shomer-e2e -k "$IMAGE" -f
+          "$ANDROID_HOME/emulator/emulator" -avd shomer-e2e -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -accel on -gpu swiftshader_indirect -camera-back emulated -camera-front none >"$RUNNER_TEMP/shomer-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 120 adb wait-for-device || { tail -80 "$RUNNER_TEMP/shomer-emulator.log"; exit 1; }
+          ready=0
+          for attempt in {1..90}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && adb shell pm path android >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [[ "$ready" != 1 ]]; then tail -80 "$RUNNER_TEMP/shomer-emulator.log"; exit 1; fi
+          adb shell wm size 240x320
+          adb shell wm density 160
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install "app/build/outputs/apk/debug/app-debug.apk"
+          python3 .github/tests/smoke.py || { adb logcat -d -s AndroidRuntime; exit 1; }
