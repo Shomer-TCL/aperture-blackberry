@@ -99,7 +99,9 @@ def images():
 
 
 def main():
-    adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    # Grant up front what the app asks for on first open; a test device has nobody to tap Allow.
+    for permission in ("CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"):
+        adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
     before = images()
     start(MAIN)
     # Wait for CameraX to bind and enable the actual shutter.
