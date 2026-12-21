@@ -106,11 +106,12 @@ def main():
         adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
     before = images()
     start(MAIN)
-    # Wait for CameraX to bind and enable the actual shutter.
+    # The shutter view sits in a hidden frame on purpose (OK fires it with performClick()), so
+    # it never shows in a screen dump; wait for the PHOTO soft key to read "Capture" instead.
     try:
-        eventually("enabled capture control", lambda: any(
-            n.get("resource-id", "").endswith(":id/shutterButton")
-            and n.get("enabled") == "true" for n in nodes()
+        eventually("the Capture soft key", lambda: any(
+            n.get("resource-id", "").endswith(":id/shomerSoftCenter")
+            and n.get("text") == "Capture" for n in nodes()
         ), seconds=70)
     except RuntimeError:
         print("resumed:", [line.strip() for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
@@ -118,9 +119,18 @@ def main():
         print("screen:", [(n.get("resource-id", "").rsplit("/", 1)[-1], n.get("text", "")[:40], n.get("enabled"))
                           for n in nodes() if n.get("text") or n.get("resource-id")][:30], flush=True)
         raise
-    key("KEYCODE_DPAD_CENTER")
-    eventually("a new nonempty published Camera photo",
-               lambda: set(images()) - set(before), seconds=45)
+    # OK only fires once CameraX has bound and enabled the shutter, which the dump cannot show,
+    # so press again if no photo arrives.
+    for attempt in range(1, 5):
+        key("KEYCODE_DPAD_CENTER")
+        try:
+            eventually("a new nonempty published Camera photo",
+                       lambda: set(images()) - set(before), seconds=20 if attempt < 4 else 45)
+            break
+        except RuntimeError:
+            if attempt == 4:
+                raise
+            print(f"OK press {attempt} saved no photo yet; pressing again", flush=True)
     print("Camera smoke passed: D-pad shutter saved a nonempty photo to MediaStore.")
 
 
