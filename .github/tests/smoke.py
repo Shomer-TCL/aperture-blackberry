@@ -40,7 +40,14 @@ def start(activity):
     result = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/{activity}")
     if "Status: ok" not in result:
         raise RuntimeError(f"App launch failed: {result.strip()}")
-    eventually(activity, lambda: active(activity))
+    try:
+        eventually(activity, lambda: active(activity))
+    except RuntimeError:
+        print("resumed:", [line.strip() for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
+                           if "resumedactivity" in line.lower()][:2], flush=True)
+        print("screen:", [(n.get("resource-id", "").rsplit("/", 1)[-1], n.get("text", "")[:40])
+                          for n in nodes() if n.get("text") or n.get("resource-id")][:30], flush=True)
+        raise
 
 
 def key(code):
