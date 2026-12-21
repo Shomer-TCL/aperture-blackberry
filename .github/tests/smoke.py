@@ -64,7 +64,9 @@ import xml.etree.ElementTree as ET
 def nodes():
     path = "/data/local/tmp/shomer-test-ui.xml"
     adb("shell", "rm", "-f", path)
-    adb("shell", "uiautomator", "dump", path, check=False)
+    # Not "uiautomator dump": it waits for an idle screen, which a live preview never gives.
+    adb("shell", "CLASSPATH=/data/local/tmp/shomerdump.jar:/system/framework/uiautomator.jar "
+        "app_process /system/bin ShomerDump " + path + " 240 320", check=False)
     try:
         return [n.attrib for n in ET.fromstring(
             adb("shell", "cat", path, check=False)).iter("node")]
@@ -105,10 +107,17 @@ def main():
     before = images()
     start(MAIN)
     # Wait for CameraX to bind and enable the actual shutter.
-    eventually("enabled capture control", lambda: any(
-        n.get("resource-id", "").endswith(":id/shutterButton")
-        and n.get("enabled") == "true" for n in nodes()
-    ), seconds=70)
+    try:
+        eventually("enabled capture control", lambda: any(
+            n.get("resource-id", "").endswith(":id/shutterButton")
+            and n.get("enabled") == "true" for n in nodes()
+        ), seconds=70)
+    except RuntimeError:
+        print("resumed:", [line.strip() for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
+                           if "resumedactivity" in line.lower()][:2], flush=True)
+        print("screen:", [(n.get("resource-id", "").rsplit("/", 1)[-1], n.get("text", "")[:40], n.get("enabled"))
+                          for n in nodes() if n.get("text") or n.get("resource-id")][:30], flush=True)
+        raise
     key("KEYCODE_DPAD_CENTER")
     eventually("a new nonempty published Camera photo",
                lambda: set(images()) - set(before), seconds=45)
