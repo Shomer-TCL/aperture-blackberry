@@ -27,8 +27,11 @@ def eventually(label, probe, seconds=40):
 
 
 def active(activity):
+    # dumpsys prints activities inside the package in the short form (pkg/.Name).
+    short = activity[len(PACKAGE):] if activity.startswith(PACKAGE + ".") else activity
+    names = (f"{PACKAGE}/{activity}", f"{PACKAGE}/{short}")
     return any(
-        "resumedactivity" in line.lower() and f"{PACKAGE}/{activity}" in line
+        "resumedactivity" in line.lower() and any(name in line for name in names)
         for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
     )
 
