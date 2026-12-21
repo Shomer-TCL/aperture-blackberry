@@ -288,7 +288,7 @@ class PreferencesRepository(
      */
     val videoQuality = enumPreference<Quality, String>(
         key = "video_quality",
-        defaultValue = Quality.FHD,
+        defaultValue = Quality.HD,
         enumToPreferenceValue = mapOf(
             Quality.SD to "sd",
             Quality.HD to "hd",

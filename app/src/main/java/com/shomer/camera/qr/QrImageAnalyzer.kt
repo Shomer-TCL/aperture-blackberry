@@ -32,6 +32,15 @@ class QrImageAnalyzer(
         }
     }
 
+    // Photo mode only shows a passive QR chip: skip the costly inverted/rotated passes there.
+    private val liveReader by lazy {
+        BarcodeReader().apply {
+            options.tryInvert = false
+            options.tryRotate = false
+            options.tryDownscale = true
+        }
+    }
+
     private val qrTextClassifier by lazy { QrTextClassifier(context) }
 
     private val _qrResult = MutableStateFlow<QrResult?>(null)
@@ -40,10 +49,12 @@ class QrImageAnalyzer(
 
     // Binding is configured on the activity thread; frames are analyzed on the camera executor.
     @Volatile private var minimumDecodeIntervalMs = 120L
+    @Volatile private var dedicatedQrMode = true
 
     fun setDedicatedQrMode(dedicated: Boolean) {
         // Keep the existing Photo preview QR chip, but spend less decoder time on it.
         minimumDecodeIntervalMs = if (dedicated) 120L else 320L
+        dedicatedQrMode = dedicated
     }
 
     private var lastAnalyzedTimestamp = 0L
@@ -63,7 +74,7 @@ class QrImageAnalyzer(
             lastAnalyzedTimestamp = now
 
             val results = try {
-                reader.read(image)
+                (if (dedicatedQrMode) reader else liveReader).read(image)
             } catch (_: Exception) {
                 android.util.Log.e("QrImageAnalyzer", "Error reading barcode image")
                 emptyList()
