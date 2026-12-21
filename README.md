@@ -33,6 +33,21 @@ which is itself based on [LineageOS Aperture](https://github.com/LineageOS/andro
 - A launchable Android 8.0+ (API 26+) build, functional Camera2 provider and rear camera, Android media storage, and D-pad/soft-key mappings. Android supplies ordinary Camera permission and optional microphone and location grants (video audio and geotagging). Old Android through API 28 can require the manifest's legacy storage permissions. The standalone Gradle camera does **not** require a privapp allowlist, platform key, JoySystemUI patch, Google Lens or the optional vendor extension library.
 - Media is written through Android's media APIs. The optional `androidx.camera.extensions.impl` vendor library and product/vendor overlays can change the camera capabilities and device-specific behavior; standard capture does not assume those overlays. Verify lens discovery, switching, camera buttons and secure launch on the real Flip 2.
 - For full-ROM integration, audit the product-side Soong module in [app/Android.bp](app/Android.bp): it overrides Camera2 and lists product sysconfig entries and a framework QR-default overlay. The overlay points to `com.shomer.camera/.QrScannerActivity`, for ROMs that use that framework resource. The inherited Soong module also still names a Lens helper; it is deliberately not in the default Gradle build. Do not assume those Soong defaults are validated for the TCL image.
+- **Android 11 image: ship it as a prebuilt APK.** The Soong module in [app/Android.bp](app/Android.bp) builds against `sdk_version: "36"` and AndroidX/CameraX libraries that an Android 11 source tree does not have, so it cannot be built there. Build the APK with Gradle (see Build) and install it with a prebuilt module instead, for example:
+
+  ```
+  android_app_import {
+      name: "ShomerCamera",
+      apk: "ShomerCamera.apk",
+      presigned: true,
+      product_specific: true,
+      dex_preopt: { enabled: false },
+      overrides: ["Camera2"],
+      required: ["preinstalled-packages-com.shomer.camera"],
+  }
+  ```
+
+  Add `ShomerCamera` to `PRODUCT_PACKAGES`. `overrides` leaves the stock AOSP camera (`Camera2`) out of the image; if the image's stock camera has another module name, use that name. It is a normal (not privileged) app, so no `privapp-permissions` file is needed. Keep the `prebuilt_etc` for `preinstalled-packages-com.shomer.camera.xml` (`/product/etc/sysconfig/`, read by Android 11). Two items from the Soong module do nothing on Android 11 and can be left out: `initial-package-stopped-states-com.shomer.camera.xml` (its `initial-package-state` tag came in a later Android) and `ApertureFrameworksBaseOverlay` (Android 11's framework has no `config_defaultQrCodeComponent`). `ApertureLensLauncher` is not part of the Camera APK and is not needed.
 - Keep the package `com.shomer.camera`. A private APK update must match the signing identity of the installed copy. Check any ROM camera shortcut or protection against the actual component chosen in that image.
 
 ## Android end-to-end checks
