@@ -85,7 +85,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) softLeftDown = null
-        if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT) {
+        if (event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT || event.keyCode == KeyEvent.KEYCODE_MENU) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) {
                     softLeftDown = KeyEvent(event)

@@ -136,6 +136,9 @@ class FlipUiTest {
             v.findViewById<TextView>(R.id.previewSoftLeft).text.toString())
         assertEquals(a.getString(R.string.shomer_soft_use),
             v.findViewById<TextView>(R.id.previewSoftCenter).text.toString())
+        // The right soft key also means Use (see CapturePreviewLayout.handleShomerKey)
+        assertEquals(a.getString(R.string.shomer_soft_use),
+            v.findViewById<TextView>(R.id.previewSoftRight).text.toString())
         assertFalse(v.findViewById<View>(R.id.cancelButton).isFocusable)
         assertFalse(v.findViewById<View>(R.id.confirmButton).isFocusable)
         // D-pad moves are swallowed (nothing to wander to); other keys pass through

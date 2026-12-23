@@ -38,7 +38,8 @@
         <TextView
             android:id="@+id/previewSoftRight"
             style="@style/ShomerSoftKey"
-            android:gravity="end|center_vertical" />
+            android:gravity="end|center_vertical"
+            android:text="@string/shomer_soft_use" />
 
         <ImageButton
             android:id="@+id/cancelButton"
