@@ -179,10 +179,18 @@
    "start": "am force-stop com.shomer.camera; am start -W -a android.media.action.VIDEO_CAMERA -n com.shomer.camera/.VideoCamera"
   },
   {
+   "name": "17b-recording-goes-on",
+   "keys": [
+    "sleep 8",
+    "sh:logcat -d -v time | grep -E 'Recorder|VideoCapture|VideoEncoder|Aperture|CameraActivity|CaptureActivity|configuration|Finalize|am_|wm_' | tail -45"
+   ]
+  },
+  {
    "name": "18-recording-switched",
    "keys": [
     "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
-    "sleep 4"
+    "sleep 4",
+    "sh:logcat -d -v time | grep -E 'Recorder|VideoCapture|VideoEncoder|Aperture|CameraActivity|CaptureActivity|configuration|Finalize|am_|wm_' | tail -45"
    ]
   },
   {

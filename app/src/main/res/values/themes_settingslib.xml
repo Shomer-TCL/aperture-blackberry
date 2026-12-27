@@ -48,6 +48,8 @@
         <item name="colorSurface">@color/look_card</item>
         <item name="listChoiceBackgroundIndicator">@drawable/look_list_selector</item>
         <item name="textColorAlertDialogListItem">@color/look_text</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/look_list_selector</item>
+        <item name="android:textColorAlertDialogListItem">@color/look_text</item>
         <item name="buttonBarPositiveButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
         <item name="buttonBarNeutralButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
