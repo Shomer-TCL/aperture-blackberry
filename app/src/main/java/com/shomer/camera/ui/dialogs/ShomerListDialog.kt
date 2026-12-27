@@ -52,12 +52,16 @@ class ShomerListDialog(
 
     private val pages = ArrayDeque<Page>().apply { addLast(Page(rootTitle, rootItems)) }
     private var currentItems: List<Item> = listOf()
-    private val rows = mutableListOf<View>()
+    private val rows = mutableListOf<LinearLayout>()
+    private val separators = mutableListOf<View>()
 
     private val titleView: TextView
     private val scrollView: ScrollView
     private val listLayout: LinearLayout
     private val softLeftView: TextView
+    private val rootView: LinearLayout
+    private val softBarView: LinearLayout
+    private val softKeyViews = mutableListOf<TextView>()
 
     // Only act on a key-up whose key-down was also seen here
     private var actionKeyDown: KeyEvent? = null
@@ -79,16 +83,13 @@ class ShomerListDialog(
     init {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(context.getColor(R.color.shomer_bg))
         }
 
         titleView = TextView(context).apply {
-            setTextColor(context.getColor(R.color.shomer_fg))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
-            setBackgroundColor(context.getColor(R.color.shomer_surface))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -110,7 +111,6 @@ class ShomerListDialog(
 
         val softBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(context.getColor(R.color.shomer_surface))
             setPadding(dp(6), 0, dp(6), 0)
         }
         softLeftView = softKeyText(Gravity.START or Gravity.CENTER_VERTICAL)
@@ -123,6 +123,10 @@ class ShomerListDialog(
         softBar.addView(softRight, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         root.addView(softBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)))
 
+        rootView = root
+        softBarView = softBar
+        recolor()
+
         setContentView(root)
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -132,6 +136,19 @@ class ShomerListDialog(
         setOnKeyListener { _, keyCode, event -> handleKey(keyCode, event) }
 
         render()
+    }
+
+    /**
+     * Take the colours of the look shown now (also while the list is open and the look changes).
+     */
+    fun recolor() {
+        rootView.setBackgroundColor(context.getColor(R.color.look_page))
+        titleView.setBackgroundColor(context.getColor(R.color.look_bar))
+        titleView.setTextColor(context.getColor(R.color.look_ink))
+        softBarView.setBackgroundColor(context.getColor(R.color.look_bar))
+        softKeyViews.forEach { it.setTextColor(context.getColor(R.color.look_ink)) }
+        separators.forEach { it.setBackgroundColor(context.getColor(R.color.look_line)) }
+        updateHighlight()
     }
 
     /**
@@ -176,12 +193,14 @@ class ShomerListDialog(
 
         listLayout.removeAllViews()
         rows.clear()
+        separators.clear()
         currentItems.forEach { item ->
             val row = buildRow(item)
             rows.add(row)
             listLayout.addView(row)
             listLayout.addView(View(context).apply {
-                setBackgroundColor(context.getColor(R.color.shomer_surface))
+                setBackgroundColor(context.getColor(R.color.look_line))
+                separators.add(this)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         }
         updateHighlight()
@@ -198,7 +217,6 @@ class ShomerListDialog(
 
         addView(TextView(context).apply {
             text = if (item.marked) "● ${item.label}" else item.label
-            setTextColor(context.getColor(R.color.shomer_fg))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -207,7 +225,6 @@ class ShomerListDialog(
         item.value?.let { value ->
             addView(TextView(context).apply {
                 text = value
-                setTextColor(context.getColor(R.color.shomer_dim))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 maxLines = 1
                 maxWidth = dp(104)
@@ -223,7 +240,19 @@ class ShomerListDialog(
         val cursor = pages.last().cursor
         rows.forEachIndexed { index, row ->
             // Shomer modern-1: the current row gets the focus fill and an accent ring
-            row.background = if (index == cursor) focusRing() else null
+            val current = index == cursor
+            row.background = if (current) focusRing() else null
+            for (i in 0 until row.childCount) {
+                (row.getChildAt(i) as TextView).setTextColor(
+                    context.getColor(
+                        when {
+                            current -> R.color.look_focus_text
+                            i == 0 -> R.color.look_ink
+                            else -> R.color.look_sub
+                        }
+                    )
+                )
+            }
         }
         val row = rows.getOrNull(cursor) ?: return
         scrollView.post {
@@ -240,8 +269,8 @@ class ShomerListDialog(
     }
 
     private fun focusRing() = GradientDrawable().apply {
-        setColor(context.getColor(R.color.shomer_surface_focus))
-        setStroke(dp(2), context.getColor(R.color.shomer_accent))
+        setColor(context.getColor(R.color.look_focus_fill))
+        setStroke(dp(2), context.getColor(R.color.look_accent))
         cornerRadius = dp(4).toFloat()
     }
 
@@ -300,7 +329,7 @@ class ShomerListDialog(
     }
 
     private fun softKeyText(textGravity: Int) = TextView(context).apply {
-        setTextColor(context.getColor(R.color.shomer_fg))
+        softKeyViews.add(this)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.DEFAULT_BOLD
         gravity = textGravity

@@ -56,23 +56,23 @@
         android:layout_width="match_parent"
         android:layout_height="26dp"
         android:layout_gravity="bottom"
-        android:background="@color/shomer_surface"
+        android:background="@color/look_bar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="6dp">
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="start|center_vertical"
             android:text="@string/shomer_soft_back" />
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="center"
             android:text="@string/shomer_soft_select" />
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="end|center_vertical" />
     </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

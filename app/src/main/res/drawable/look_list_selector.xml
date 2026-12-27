@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Shomer
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- Drawn by a list under its chosen row, so no state is asked for. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/look_focus_fill" />
+    <stroke android:width="2dp" android:color="@color/look_accent" />
+    <corners android:radius="4dp" />
+</shape>

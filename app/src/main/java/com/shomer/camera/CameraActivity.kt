@@ -529,13 +529,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private val secureMediaUris = ArrayDeque<Uri>()
 
     // QR
-    private val qrBottomSheetDialog by lazy {
-        QrBottomSheetDialog(this).apply {
+    private var qrSheet: QrBottomSheetDialog? = null
+    private val qrBottomSheetDialog
+        get() = qrSheet ?: QrBottomSheetDialog(this).apply {
             setOnDismissListener {
                 viewModel.onQrDialogDismissed()
             }
-        }
-    }
+        }.also { qrSheet = it }
     private val liveQrChipContainer by lazy {
         findViewById<View>(R.id.bbLiveQrChipContainer)
     }
@@ -783,8 +783,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     // Permissions
     private val permissionsManager = PermissionsManager(this)
 
-    private val locationPermissionsDialog by lazy {
-        LocationPermissionsDialog(this).also {
+    private var locationDialog: LocationPermissionsDialog? = null
+    private val locationPermissionsDialog
+        get() = locationDialog ?: LocationPermissionsDialog(this).also {
+            locationDialog = it
             it.onResultCallback = { result ->
                 if (result) {
                     lifecycleScope.launch {
@@ -798,7 +800,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 }
             }
         }
-    }
 
     enum class ShutterAnimation(val resourceId: Int) {
         InitPhoto(R.drawable.avd_photo_capture),
@@ -2203,6 +2204,27 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateViewFinderFraming()
+        val dark = Look.isDark(this)
+        if (dark != shownDark) {
+            shownDark = dark
+            onLookChanged()
+        }
+    }
+
+    // Shomer: the picture, and a recording, go on; only what is open over them is coloured anew.
+    private var shownDark: Boolean? = null
+
+    private fun onLookChanged() {
+        shomerMenu?.recolor()
+        locationDialog?.recolor()
+        qrSheet?.let { old ->
+            qrSheet = null
+            if (!old.isShowing) return@let
+            val result = old.qrResult
+            old.setOnDismissListener(null)
+            old.dismiss()
+            result?.let { qrBottomSheetDialog.setQrResult(it) }
+        }
     }
 
     private fun updateViewFinderFraming() {

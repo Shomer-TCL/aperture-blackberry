@@ -47,7 +47,7 @@
         <activity
             android:name=".CameraActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="nosensor"
@@ -83,7 +83,7 @@
 
         <activity
             android:name=".CaptureActivity"
-            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:screenOrientation="nosensor"
             android:theme="@style/Theme.Aperture.Camera"
@@ -99,7 +99,7 @@
 
         <activity
             android:name=".QrScannerActivity"
-            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:screenOrientation="nosensor"
             android:theme="@style/Theme.Aperture.Camera"
@@ -129,7 +129,7 @@
         <activity
             android:name=".SecureCameraActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"

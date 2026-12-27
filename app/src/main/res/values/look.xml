@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Shomer
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- Shomer Light: warm cream. For settings, menus and pop-ups; the live camera screen keeps the shomer_* colours. -->
+<resources>
+    <color name="look_page">#FFF3ECDD</color>
+    <color name="look_card">#FFFBF6EA</color>
+    <color name="look_bar">#FFE8DFCC</color>
+    <color name="look_chip">#FFEDE4D1</color>
+    <color name="look_line">#FFDDD3BE</color>
+    <color name="look_ink">#FF1C222B</color>
+    <color name="look_soft_text">#FF1C222B</color>
+    <color name="look_sub">#FF39424F</color>
+    <color name="look_disabled">#FF656C78</color>
+    <color name="look_outline">#FF565E6B</color>
+    <color name="look_accent">#FF1F5FBF</color>
+    <color name="look_on_accent">#FFFFFFFF</color>
+    <color name="look_focus_fill">#FFBDD3EE</color>
+    <color name="look_focus_text">#FF0A2540</color>
+    <bool name="look_light_bars">true</bool>
+</resources>

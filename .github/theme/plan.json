@@ -1,0 +1,196 @@
+{
+ "setup": [],
+ "screens": [
+  {
+   "name": "00-permission",
+   "keys": [
+    "sleep 3"
+   ],
+   "start": "pm clear com.shomer.camera; am start -W -n com.shomer.camera/.CameraActivity",
+   "other": true
+  },
+  {
+   "name": "01-location-ask",
+   "keys": [
+    "tap:[^\"]*(?i:while using)[^\"]*",
+    "sleep 5"
+   ],
+   "other": true
+  },
+  {
+   "name": "02-live",
+   "keys": [
+    "SOFT_LEFT",
+    "sh:for p in CAMERA RECORD_AUDIO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do pm grant com.shomer.camera android.permission.$p; done",
+    "sleep 1",
+    "sh:am force-stop com.shomer.camera",
+    "sh:am start -W -n com.shomer.camera/.CameraActivity",
+    "sleep 6"
+   ]
+  },
+  {
+   "name": "03-menu",
+   "keys": [
+    "SOFT_LEFT",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "04-menu-down",
+   "keys": [
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "05-menu-switched",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "06-ratio-list",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3",
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "07-settings",
+   "keys": [
+    "BACK",
+    "DPAD_UP",
+    "DPAD_UP",
+    "DPAD_CENTER",
+    "sleep 3",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "08-theme-pop-up",
+   "keys": [
+    "tap:Theme",
+    "sleep 1",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "09-pop-up-button",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "10-picked-light",
+   "keys": [
+    "BACK",
+    "tap:Theme",
+    "sleep 1",
+    "tap:Shomer Light",
+    "sleep 3",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "11-picked-dark",
+   "keys": [
+    "tap:Theme",
+    "sleep 1",
+    "tap:Shomer Dark",
+    "sleep 3",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "12-follow-again",
+   "keys": [
+    "tap:Theme",
+    "sleep 1",
+    "tap:Follow system",
+    "sleep 3",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "13-gestures",
+   "keys": [
+    "tap:Gestures",
+    "sleep 2",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "14-gesture-pop-up",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "15-settings-lower",
+   "keys": [
+    "BACK",
+    "BACK",
+    "sleep 1",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "16-settings-end",
+   "keys": [
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "17-recording",
+   "keys": [
+    "sleep 5",
+    "DPAD_CENTER",
+    "sleep 4"
+   ],
+   "start": "am force-stop com.shomer.camera; am start -W -a android.media.action.VIDEO_CAMERA -n com.shomer.camera/.VideoCamera"
+  },
+  {
+   "name": "18-recording-switched",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 4"
+   ]
+  },
+  {
+   "name": "19-recording-back",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 3"
+   ]
+  }
+ ]
+}

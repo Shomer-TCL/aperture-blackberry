@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 Shomer
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- Shomer Dark: the look this app always had. For settings, menus and pop-ups; the live camera screen keeps the shomer_* colours. -->
+<resources>
+    <color name="look_page">#FF0B0E13</color>
+    <color name="look_card">#FF161B22</color>
+    <color name="look_bar">#FF161B22</color>
+    <color name="look_chip">#FF36343B</color>
+    <color name="look_line">#FF161B22</color>
+    <color name="look_ink">#FFF2F4F7</color>
+    <color name="look_soft_text">#FFFFFFFF</color>
+    <color name="look_sub">#FF9AA4B2</color>
+    <color name="look_disabled">#FF6B7688</color>
+    <color name="look_outline">#FF938F99</color>
+    <color name="look_accent">#FF3D8BFF</color>
+    <color name="look_on_accent">#FFFFFFFF</color>
+    <color name="look_focus_fill">#FF1E2A3C</color>
+    <color name="look_focus_text">#FFFFFFFF</color>
+    <bool name="look_light_bars">false</bool>
+</resources>

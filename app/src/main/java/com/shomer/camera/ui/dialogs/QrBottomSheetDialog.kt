@@ -32,7 +32,8 @@ import com.shomer.camera.models.QrResult
 import com.shomer.camera.ui.recyclerview.SimpleListAdapter
 import com.shomer.camera.ui.recyclerview.UniqueItemDiffCallback
 
-class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
+// "context" inside is the dialog's own, which has the colours of the theme choice.
+class QrBottomSheetDialog(activityContext: Context) : BottomSheetDialog(activityContext) {
     // System services
     private val clipboardManager = context.getSystemService(ClipboardManager::class.java)
     private val keyguardManager = context.getSystemService(KeyguardManager::class.java)
@@ -104,7 +105,8 @@ class QrBottomSheetDialog(context: Context) : BottomSheetDialog(context) {
         }
     }
 
-    private var qrResult: QrResult? = null
+    var qrResult: QrResult? = null
+        private set
     private var softKeyDown: KeyEvent? = null
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

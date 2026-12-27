@@ -101,6 +101,10 @@
 
     <!-- Preference Titles -->
     <string name="general_header">General</string>
+    <string name="look_title">Theme</string>
+    <string name="look_system">Follow system</string>
+    <string name="look_light">Shomer Light</string>
+    <string name="look_dark">Shomer Dark</string>
     <string name="remember_header">Remember on close</string>
     <string name="photos_header">Photos</string>
     <string name="video_header">Video</string>

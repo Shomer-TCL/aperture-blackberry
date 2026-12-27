@@ -43,10 +43,28 @@
         <item name="colorControlHighlight">@color/shomer_focus_fill</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@android:color/black</item>
+        <!-- The live picture stays dark; the QR sheet over it follows the theme. -->
+        <item name="bottomSheetDialogTheme">@style/Theme.Aperture.QrSheet</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="O_MR1">
             shortEdges
         </item>
         <item name="enableEdgeToEdge">true</item>
+    </style>
+
+    <style name="Theme.Aperture.QrSheet" parent="ThemeOverlay.Material3.DayNight.BottomSheetDialog">
+        <item name="colorPrimary">@color/look_accent</item>
+        <item name="colorOnPrimary">@color/look_on_accent</item>
+        <item name="colorSurface">@color/look_card</item>
+        <item name="colorSurfaceContainerLow">@color/look_card</item>
+        <item name="colorSurfaceContainerHighest">@color/look_chip</item>
+        <item name="colorOnSurface">@color/look_ink</item>
+        <item name="colorOnSurfaceVariant">@color/look_sub</item>
+        <item name="colorOnBackground">@color/look_ink</item>
+        <item name="colorOutline">@color/look_outline</item>
+        <item name="colorControlHighlight">@color/look_focus_fill</item>
+        <item name="android:textColorPrimary">@color/look_text</item>
+        <item name="android:textColorSecondary">@color/look_text_second</item>
+        <item name="android:textColorLink">@color/look_accent</item>
     </style>
 
     <!-- Secondary bar icons base theme -->
@@ -100,5 +118,10 @@
         <item name="android:textStyle">bold</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Soft-key words on screens that follow the theme. -->
+    <style name="LookSoftKey" parent="ShomerSoftKey">
+        <item name="android:textColor">@color/look_soft_text</item>
     </style>
 </resources>

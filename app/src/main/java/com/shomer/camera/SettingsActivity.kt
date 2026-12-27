@@ -197,12 +197,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
             clipToPadding = false
             isVerticalScrollBarEnabled = false
 
-            // Shomer: every row shows a ring when the D-pad is on it
+            // Shomer: every row shows a fill and a ring when the D-pad is on it
             addOnChildAttachStateChangeListener(object :
                 RecyclerView.OnChildAttachStateChangeListener {
                 override fun onChildViewAttachedToWindow(view: View) {
-                    if (view.foreground == null) {
-                        view.foreground = view.context.getDrawable(R.drawable.shomer_focus_ring)
+                    if (view.isFocusable) {
+                        view.background = view.context.getDrawable(R.drawable.look_row)
                     }
                 }
 
@@ -299,6 +299,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                     }
             }
             shutterSound?.isVisible = !CameraSoundsUtils.mustPlaySounds
+
+            findPreference<ListPreference>(Look.KEY)?.setOnPreferenceChangeListener { _, value ->
+                // After the choice is stored and its pop-up has closed: the screen is made anew.
+                view?.post { Look.apply(value as String) } ?: Look.apply(value as String)
+                true
+            }
 
             // Photo capture mode
             photoCaptureMode.onPreferenceChangeListener = photoCaptureModePreferenceChangeListener

@@ -9,7 +9,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/shomer_surface"
+    android:background="@color/look_card"
     android:orientation="vertical">
 
     <ImageView
@@ -27,7 +27,7 @@
         android:paddingTop="10dp"
         android:paddingEnd="10dp"
         android:text="@string/location_permission_dialog_title"
-        android:textColor="@color/shomer_fg"
+        android:textColor="@color/look_ink"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -40,13 +40,13 @@
         android:paddingEnd="10dp"
         android:paddingBottom="10dp"
         android:text="@string/location_permission_dialog_description"
-        android:textColor="@color/shomer_dim"
+        android:textColor="@color/look_sub"
         android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="26dp"
-        android:background="@color/shomer_bg"
+        android:background="@color/look_bar"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -67,7 +67,7 @@
             android:paddingEnd="6dp"
             android:text="@string/location_permission_dialog_later"
             android:textAllCaps="false"
-            android:textColor="@color/shomer_fg"
+            android:textColor="@color/look_ink"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -88,7 +88,7 @@
             android:paddingEnd="6dp"
             android:text="@string/location_permission_dialog_turn_on"
             android:textAllCaps="false"
-            android:textColor="@color/shomer_accent"
+            android:textColor="@color/look_accent"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>

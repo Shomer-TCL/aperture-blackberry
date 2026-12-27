@@ -187,4 +187,16 @@
         <item>on</item>
         <item>on_ffc_only</item>
     </string-array>
+
+    <string-array name="look_entries">
+        <item>@string/look_system</item>
+        <item>@string/look_light</item>
+        <item>@string/look_dark</item>
+    </string-array>
+
+    <string-array name="look_values" translatable="false">
+        <item>system</item>
+        <item>light</item>
+        <item>dark</item>
+    </string-array>
 </resources>

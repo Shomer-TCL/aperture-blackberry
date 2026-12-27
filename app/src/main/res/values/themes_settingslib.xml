@@ -5,17 +5,34 @@
 -->
 <resources>
     <!-- Settings activity theme. -->
-    <style name="Theme.SettingsLib" parent="Theme.Material3.Dark.NoActionBar">
-        <!-- Shomer modern-1 palette (dark, accent #3D8BFF) and tighter 240px padding -->
-        <item name="android:colorBackground">@color/shomer_bg</item>
-        <item name="android:windowBackground">@color/shomer_bg</item>
-        <item name="colorSurface">@color/shomer_bg</item>
-        <item name="colorOnSurface">@color/shomer_fg</item>
-        <item name="colorOnSurfaceVariant">@color/shomer_dim</item>
-        <item name="colorPrimary">@color/shomer_accent</item>
-        <item name="colorSecondary">@color/shomer_accent</item>
-        <item name="colorAccent">@color/shomer_accent</item>
-        <item name="android:statusBarColor">@color/shomer_bg</item>
+    <style name="Theme.SettingsLib" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Shomer Light and Shomer Dark (look.xml in values and values-night) and tighter 240px padding -->
+        <item name="android:colorBackground">@color/look_page</item>
+        <item name="android:windowBackground">@color/look_page</item>
+        <item name="colorSurface">@color/look_page</item>
+        <item name="colorOnSurface">@color/look_ink</item>
+        <item name="colorOnSurfaceVariant">@color/look_sub</item>
+        <item name="colorOnBackground">@color/look_ink</item>
+        <item name="colorOnPrimary">@color/look_on_accent</item>
+        <item name="colorSurfaceVariant">@color/look_chip</item>
+        <item name="colorSurfaceContainer">@color/look_bar</item>
+        <item name="colorSurfaceContainerHigh">@color/look_card</item>
+        <item name="colorSurfaceContainerHighest">@color/look_chip</item>
+        <item name="colorOutline">@color/look_outline</item>
+        <item name="colorPrimaryContainer">@color/look_focus_fill</item>
+        <item name="colorOnPrimaryContainer">@color/look_focus_text</item>
+        <item name="colorSecondaryContainer">@color/look_focus_fill</item>
+        <item name="colorOnSecondaryContainer">@color/look_focus_text</item>
+        <item name="colorControlHighlight">@color/look_focus_fill</item>
+        <item name="colorControlNormal">@color/look_sub</item>
+        <item name="colorControlActivated">@color/look_accent</item>
+        <item name="android:textColorPrimary">@color/look_text</item>
+        <item name="android:textColorSecondary">@color/look_text_second</item>
+        <item name="android:windowLightStatusBar">@bool/look_light_bars</item>
+        <item name="colorPrimary">@color/look_accent</item>
+        <item name="colorSecondary">@color/look_accent</item>
+        <item name="colorAccent">@color/look_accent</item>
+        <item name="android:statusBarColor">@color/look_page</item>
         <item name="android:listPreferredItemPaddingLeft">8dp</item>
         <item name="android:listPreferredItemPaddingStart">8dp</item>
         <item name="android:listPreferredItemPaddingRight">8dp</item>
@@ -27,8 +44,22 @@
 
     <!-- Settings alert dialog theme. -->
     <style name="Theme.SettingsLib.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:colorBackground">@color/look_card</item>
+        <item name="colorSurface">@color/look_card</item>
+        <item name="listChoiceBackgroundIndicator">@drawable/look_list_selector</item>
+        <item name="textColorAlertDialogListItem">@color/look_text</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Theme.SettingsLib.DialogButton</item>
         <item name="dialogCornerRadius">24dp</item>
+    </style>
+
+    <!-- Pop-up button: the one the D-pad is on is filled and ringed. -->
+    <style name="Theme.SettingsLib.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:background">@drawable/look_row</item>
+        <item name="backgroundTint">@null</item>
+        <item name="android:textColor">@color/look_button_text</item>
+        <item name="rippleColor">@android:color/transparent</item>
     </style>
 
     <!-- Settings preference style. -->

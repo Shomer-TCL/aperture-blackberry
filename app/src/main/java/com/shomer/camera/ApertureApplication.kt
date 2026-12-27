@@ -30,6 +30,8 @@ class ApertureApplication : Application() {
         // TCL's soft-key strip (MenuBar) is kept out of every window: built for that phone only.
         TclMenuBar.install(this)
 
+        Look.apply(this)
+
         // Observe dynamic colors changes
         DynamicColors.applyToActivitiesIfAvailable(this)
 

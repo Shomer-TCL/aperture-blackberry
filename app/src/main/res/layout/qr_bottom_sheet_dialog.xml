@@ -31,7 +31,7 @@
         android:layout_marginTop="12dp"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="@drawable/shomer_focus_ring"
+        android:foreground="@drawable/look_focus_ring"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHighest"
         app:cardCornerRadius="12dp"
         app:cardElevation="0dp"
@@ -108,7 +108,7 @@
                 android:layout_marginEnd="16dp"
                 android:layout_marginBottom="16dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:foreground="@drawable/shomer_focus_ring"
+                android:foreground="@drawable/look_focus_ring"
                 android:contentDescription="@string/qr_share_description"
                 android:padding="5dp"
                 android:src="@drawable/ic_share"
@@ -162,17 +162,17 @@
         app:layout_constraintTop_toBottomOf="@+id/actionsRecyclerView">
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="start|center_vertical"
             android:text="@string/shomer_soft_close" />
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="center"
             android:text="@string/shomer_soft_select" />
 
         <TextView
-            style="@style/ShomerSoftKey"
+            style="@style/LookSoftKey"
             android:gravity="end|center_vertical"
             android:text="@string/shomer_soft_copy" />
     </LinearLayout>
