@@ -31,6 +31,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
 import com.google.android.material.appbar.AppBarLayout
@@ -196,6 +197,8 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
         ) = super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {
             clipToPadding = false
             isVerticalScrollBarEnabled = false
+            // Shomer: a changed row is drawn again in place; the fade to a new row lost its focus
+            itemAnimator = null
 
             // Shomer: every row shows a fill and a ring when the D-pad is on it
             addOnChildAttachStateChangeListener(object :
@@ -224,6 +227,13 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
     }
 
     class RootSettingsFragment : SettingsFragment(R.xml.root_preferences) {
+        private fun focusRow(key: String) {
+            val list = listView ?: return
+            val place = (list.adapter as? PreferenceGroup.PreferencePositionCallback)
+                ?.getPreferenceAdapterPosition(key) ?: return
+            list.layoutManager?.findViewByPosition(place)?.requestFocus()
+        }
+
         private val enableZsl by lazy { findPreference<SwitchPreference>("enable_zsl")!! }
         private val photoCaptureMode by lazy {
             findPreference<ListPreference>("photo_capture_mode")!!
@@ -302,7 +312,11 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
 
             findPreference<ListPreference>(Look.KEY)?.setOnPreferenceChangeListener { _, value ->
                 // After the choice is stored and its pop-up has closed: the screen is made anew.
-                view?.post { Look.apply(value as String) } ?: Look.apply(value as String)
+                view?.post {
+                    Look.apply(value as String)
+                    // When the look stays the same nothing is made anew, so keep the row chosen.
+                    view?.post { focusRow(Look.KEY) }
+                } ?: Look.apply(value as String)
                 true
             }
 

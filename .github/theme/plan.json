@@ -210,6 +210,44 @@
     "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
     "sleep 3"
    ]
+  },
+  {
+   "name": "20-timer-list",
+   "start": "am force-stop com.shomer.camera; am start -W -n com.shomer.camera/.CameraActivity",
+   "keys": [
+    "sleep 5",
+    "SOFT_LEFT",
+    "sleep 1",
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN",
+    "DPAD_DOWN"
+   ]
+  },
+  {
+   "name": "21-timer-counting",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1",
+    "SOFT_LEFT",
+    "sleep 1",
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "22-timer-switched",
+   "keys": [
+    "sh:if cmd uimode night | grep -q yes; then cmd uimode night no; else cmd uimode night yes; fi",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "23-timer-done",
+   "keys": [
+    "sleep 9",
+    "sh:ls -la /sdcard/DCIM/Camera | tail -4"
+   ]
   }
  ]
 }
