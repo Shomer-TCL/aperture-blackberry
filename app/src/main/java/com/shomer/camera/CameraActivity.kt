@@ -2203,7 +2203,9 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updateViewFinderFraming()
+        // Framing the picture again binds the camera again, and that ends a recording: a change
+        // of light and dark alone must not do it.
+        if (framedFor != screenShape()) updateViewFinderFraming()
         val dark = Look.isDark(this)
         if (dark != shownDark) {
             shownDark = dark
@@ -2227,7 +2229,14 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
+    private var framedFor: Triple<Int, Int, Int>? = null
+
+    private fun screenShape() = resources.configuration.let {
+        Triple(it.orientation, it.screenWidthDp, it.screenHeightDp)
+    }
+
     private fun updateViewFinderFraming() {
+        framedFor = screenShape()
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val ratioStr = when {
             isSquareMode -> "1:1"

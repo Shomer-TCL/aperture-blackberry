@@ -118,6 +118,17 @@
    ]
   },
   {
+   "name": "12b-picked-by-keys",
+   "keys": [
+    "DPAD_UP",
+    "DPAD_UP",
+    "DPAD_CENTER",
+    "sleep 2",
+    "DPAD_CENTER",
+    "sleep 2"
+   ]
+  },
+  {
    "name": "13-gestures",
    "keys": [
     "tap:Gestures",
