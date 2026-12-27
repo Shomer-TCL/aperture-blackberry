@@ -129,6 +129,36 @@
    ]
   },
   {
+   "name": "12c-light-by-keys",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_DOWN",
+    "DPAD_CENTER",
+    "sleep 3"
+   ]
+  },
+  {
+   "name": "12d-switch-turned-on",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1",
+    "DPAD_UP",
+    "DPAD_CENTER",
+    "sleep 3",
+    "DPAD_DOWN",
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
+   "name": "12e-switch-off-again",
+   "keys": [
+    "DPAD_CENTER",
+    "sleep 1"
+   ]
+  },
+  {
    "name": "13-gestures",
    "keys": [
     "tap:Gestures",
@@ -220,15 +250,13 @@
     "sleep 1",
     "DPAD_CENTER",
     "sleep 1",
-    "DPAD_DOWN",
-    "DPAD_DOWN"
+    "DPAD_CENTER",
+    "sleep 1"
    ]
   },
   {
    "name": "21-timer-counting",
    "keys": [
-    "DPAD_CENTER",
-    "sleep 1",
     "SOFT_LEFT",
     "sleep 1",
     "DPAD_CENTER",
@@ -245,7 +273,7 @@
   {
    "name": "23-timer-done",
    "keys": [
-    "sleep 9",
+    "sleep 11",
     "sh:ls -la /sdcard/DCIM/Camera | tail -4"
    ]
   }

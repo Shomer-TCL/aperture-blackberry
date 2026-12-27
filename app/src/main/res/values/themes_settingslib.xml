@@ -40,6 +40,9 @@
         <item name="alertDialogTheme">@style/Theme.SettingsLib.AlertDialog</item>
         <item name="materialAlertDialogTheme">@style/Theme.SettingsLib.AlertDialog</item>
         <item name="preferenceTheme">@style/Theme.SettingsLib.PreferenceTheme</item>
+        <!-- Every row has the ring by itself: the settings library puts a row's own background back when its value changes. -->
+        <item name="selectableItemBackground">@drawable/look_row</item>
+        <item name="android:selectableItemBackground">@drawable/look_row</item>
     </style>
 
     <!-- Settings alert dialog theme. -->
