@@ -11,12 +11,33 @@ import java.io.File;
 public final class ShomerDump {
     public static void main(String[] args) throws Exception {
         if (args.length == 2 && "--decode".equals(args[0])) {
-            // Synthetic fixture only: prove Android can decode the actual published bytes.
-            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(args[1]);
-            if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
-                throw new IllegalStateException("published image is not decodable");
+            // CI only: validate the original JPEG bounds, then decode an actual
+            // sampled raster. Never allocate a full camera-sized bitmap in app_process.
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(args[1], bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                    !"image/jpeg".equals(bounds.outMimeType)) {
+                System.err.println("Invalid published JPEG bounds: " + bounds.outWidth + "x" +
+                        bounds.outHeight + " mime=" + bounds.outMimeType);
+                System.exit(2);
             }
-            System.out.println("decoded " + bitmap.getWidth() + "x" + bitmap.getHeight());
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = 1;
+            while ((long) Math.max(bounds.outWidth, bounds.outHeight) >
+                    512L * options.inSampleSize) {
+                options.inSampleSize *= 2;
+            }
+            options.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(args[1], options);
+            if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
+                System.err.println("Published JPEG bounds valid but sampled raster failed");
+                System.exit(3);
+            }
+            // Pixel access also proves this is a decoded software raster, not just parsed headers.
+            bitmap.getPixel(bitmap.getWidth() / 2, bitmap.getHeight() / 2);
+            System.out.println("decoded " + bounds.outWidth + "x" + bounds.outHeight +
+                    " sampled " + bitmap.getWidth() + "x" + bitmap.getHeight());
             bitmap.recycle();
             return;
         }

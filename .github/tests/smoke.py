@@ -2,7 +2,9 @@
 """Run one private, synthetic smoke test on the disposable CI emulator."""
 
 import subprocess
+import tempfile
 import time
+from pathlib import Path
 
 SERIAL = "emulator-5554"
 
@@ -120,14 +122,51 @@ def center_text():
 def decode_published(identifier):
     path = f"/data/local/tmp/shomer-synthetic-photo-{identifier}.jpg"
     uri = f"content://media/external/images/media/{identifier}"
-    try:
-        adb("shell", f"content read --uri {uri} > {path}")
-        result = adb("shell", "CLASSPATH=/data/local/tmp/shomerdump.jar "
-                     f"app_process /system/bin ShomerDump --decode {path}")
-        if not re.search(r"decoded [1-9]\d*x[1-9]\d*", result):
-            raise RuntimeError(f"Android failed to decode synthetic photo {identifier}")
-    finally:
-        adb("shell", "rm", "-f", path)
+    size = images().get(identifier)
+    if not size:
+        raise RuntimeError(f"Synthetic photo {identifier} is no longer published")
+    row = adb("shell", "content", "query", "--uri", uri,
+              "--projection", "_id:_size:_data")
+    # Direct adb pull of the exact owned MediaStore row avoids text-mode shell
+    # redirects/content-command diagnostics masquerading as image bytes.
+    media_path = re.search(r"(?:^|, )_data=(/[^\r\n]+)$", row.strip())
+    with tempfile.TemporaryDirectory(prefix="shomer-synthetic-") as directory:
+        file = Path(directory) / "photo.jpg"
+
+        def exact_jpeg_bytes():
+            if not file.is_file() or file.stat().st_size != size:
+                return False
+            with file.open("rb") as image:
+                if image.read(2) != b"\xff\xd8":
+                    return False
+                image.seek(max(0, size - 4096))
+                return b"\xff\xd9" in image.read()
+
+        if media_path and media_path.group(1).startswith(("/storage/", "/sdcard/")):
+            adb("pull", media_path.group(1), str(file), check=False)
+
+        if not exact_jpeg_bytes():
+            # Some providers hide _data or prevent direct shell reads. Read the
+            # exact content URI using binary exec-out, not text decoding or redirection.
+            with file.open("wb") as output:
+                result = subprocess.run(
+                    ["adb", "-s", SERIAL, "exec-out", "content", "read", "--uri", uri],
+                    stdout=output, stderr=subprocess.PIPE, timeout=35, check=False,
+                )
+            if result.returncode or not exact_jpeg_bytes():
+                observed = file.stat().st_size
+                raise RuntimeError(f"Synthetic photo {identifier}: could not retrieve exact JPEG "
+                                   f"bytes; expected {size}, retrieved {observed}, "
+                                   f"provider status {result.returncode}")
+
+        try:
+            adb("push", str(file), path)
+            result = adb("shell", "CLASSPATH=/data/local/tmp/shomerdump.jar:/system/framework/uiautomator.jar "
+                         f"app_process /system/bin ShomerDump --decode {path}")
+            if not re.search(r"decoded [1-9]\d*x[1-9]\d* sampled [1-9]\d*x[1-9]\d*", result):
+                raise RuntimeError(f"Android failed to decode synthetic photo {identifier}")
+        finally:
+            adb("shell", "rm", "-f", path)
 
 
 def assert_burst():
