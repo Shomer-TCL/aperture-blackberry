@@ -85,7 +85,7 @@
         <item name="android:maxLines">3</item>
         <item name="android:paddingHorizontal">0dp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:typeface">monospace</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <!-- Info chip -->
@@ -100,7 +100,7 @@
     <style name="ShomerModeLabel">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
-        <item name="android:layout_marginHorizontal">3dp</item>
+        <item name="android:layout_marginHorizontal">4dp</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingHorizontal">8dp</item>
         <item name="android:textColor">#99FFFFFF</item>

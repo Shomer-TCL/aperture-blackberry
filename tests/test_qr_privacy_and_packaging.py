@@ -50,6 +50,27 @@ class CameraReleaseBoundaries(unittest.TestCase):
                         self.assertNotRegex(file.name, LENS_WIRING)
                         self.assertNotRegex(file.read_text(encoding="utf-8"), LENS_WIRING)
 
+    def test_normal_camera_does_not_bind_or_decode_qr(self):
+        activity = (CODE / "CameraActivity.kt").read_text(encoding="utf-8")
+        binding = activity.split("private fun bindCameraUseCases(", 1)[1]
+        photo = binding.split("is CameraConfiguration.Photo ->", 1)[1].split(
+            "is CameraConfiguration.Video ->", 1)[0]
+        video = binding.split("is CameraConfiguration.Video ->", 1)[1].split(
+            "is CameraConfiguration.Qr ->", 1)[0]
+        qr = binding.split("is CameraConfiguration.Qr ->", 1)[1].split(
+            "// Get the camera selector", 1)[0]
+        for lane in (photo, video):
+            self.assertIn("clearImageAnalysisAnalyzer()", lane)
+            self.assertIn("setDedicatedQrMode(false)", lane)
+            self.assertNotIn("setImageAnalysisAnalyzer", lane)
+            self.assertNotIn("CameraController.IMAGE_ANALYSIS", lane)
+        self.assertIn("setImageAnalysisAnalyzer", qr)
+        self.assertIn("CameraController.IMAGE_ANALYSIS", qr)
+        self.assertIn("viewModel.cameraMode.value == CameraMode.QR", activity)
+        analyzer = (CODE / "qr/QrImageAnalyzer.kt").read_text(encoding="utf-8")
+        self.assertIn("if (!dedicatedQrMode", analyzer)
+        self.assertIn("frameSession != session", analyzer)
+
     def test_native_qr_scanner_and_optical_lens_selector_remain(self):
         activity = (CODE / "CameraActivity.kt").read_text(encoding="utf-8")
         self.assertIn("viewModel.qrImageAnalyzer", activity)

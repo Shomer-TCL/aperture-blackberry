@@ -94,6 +94,7 @@ import com.shomer.camera.models.Rotation
 import com.shomer.camera.models.ShadingMode
 import com.shomer.camera.models.ThermalStatus
 import com.shomer.camera.models.TimerMode
+import com.shomer.camera.models.PhotoQueueAdmission
 import com.shomer.camera.qr.QrImageAnalyzer
 import com.shomer.camera.repositories.CameraRepository
 import com.shomer.camera.utils.CameraSoundsUtils
@@ -101,7 +102,6 @@ import com.shomer.camera.utils.StorageUtils
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.safeCast
 
 /**
@@ -496,14 +496,24 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             replay = 1
         )
 
+    private val pendingPhotos = MutableStateFlow(0)
+    private var hardwarePhotos = 0
+    private var lastPhotoTimestamp = 0L
+    private val photoSaver = (application as com.shomer.camera.ApertureApplication).photoSaver.also { it.retryDeferred() }
+
     val isShutterButtonEnabled = combine(
         cameraMode,
         cameraState,
-    ) { cameraMode, cameraState ->
+        pendingPhotos,
+        timerMode,
+        inSingleCaptureMode,
+    ) { cameraMode, cameraState, pending, timer, single ->
+        val queueAllowed = cameraMode == CameraMode.PHOTO &&
+            PhotoQueueAdmission.allowed(cameraState, pending, single, timer != TimerMode.OFF)
         when (cameraState) {
-            CameraState.IDLE -> true
+            CameraState.IDLE -> cameraMode != CameraMode.PHOTO || queueAllowed
             CameraState.COUNTDOWN -> cameraMode == CameraMode.VIDEO
-            CameraState.TAKING_PHOTO -> false
+            CameraState.TAKING_PHOTO -> queueAllowed
             CameraState.PRE_RECORDING_VIDEO -> false
             CameraState.RECORDING_VIDEO -> true
             CameraState.RECORDING_VIDEO_PAUSED -> true
@@ -953,14 +963,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
     }
 
     fun takePhoto(processing: Event.PhotoProcessing = Event.PhotoProcessing()) {
-        // Bail out if a photo is already being taken
-        if (cameraState.value == CameraState.TAKING_PHOTO) {
-            return
-        }
+        val single = inSingleCaptureMode.value
+        if (_cameraConfiguration.value?.cameraMode != CameraMode.PHOTO ||
+            !PhotoQueueAdmission.allowed(cameraState.value, pendingPhotos.value, single,
+                preferencesRepository.timerMode.value != TimerMode.OFF)) return
 
-        cameraState.value = CameraState.TAKING_PHOTO
-
-        val photoOutputStream = if (inSingleCaptureMode.value) {
+        val photoOutputStream = if (single) {
             ByteArrayOutputStream(SINGLE_CAPTURE_PHOTO_BUFFER_INITIAL_SIZE_BYTES)
         } else {
             null
@@ -978,26 +986,47 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             else -> error("Unknown image output format")
         }
 
-        val imageCount = AtomicInteger(
-            when (imageOutputFormat) {
-                ImageCapture.OUTPUT_FORMAT_RAW_JPEG -> 2
-                else -> 1
+        val timestamp = maxOf(System.currentTimeMillis(), lastPhotoTimestamp + 1)
+        lastPhotoTimestamp = timestamp
+        val stage = try {
+            if (!single && processing.required && imageOutputFormat in setOf(
+                    ImageCapture.OUTPUT_FORMAT_JPEG, ImageCapture.OUTPUT_FORMAT_RAW_JPEG
+                )) photoSaver.newCapture(timestamp) else null
+        } catch (_: Exception) {
+            emitEvent(Event.PhotoCaptureStatus.Error)
+            return
+        }
+        val metadata = ImageCapture.Metadata().apply {
+            if (!single) location = this@CameraViewModel.location.value
+        }
+        val outputOptions = stage?.let {
+            ImageCapture.OutputFileOptions.Builder(it).setMetadata(metadata).build()
+        } ?: StorageUtils.getPhotoMediaStoreOutputOptions(
+            applicationContext.contentResolver, metadata, mimeType, timestamp, photoOutputStream
+        )
+        val expected = if (imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) 2 else 1
+        val seen = mutableSetOf<Int>()
+        var terminal = false
+        var processingPending = false
+        var released = false
+        fun releaseIfDone() {
+            if (terminal && !processingPending && !released) {
+                released = true
+                pendingPhotos.value--
             }
-        )
-
-        // Create output options object which contains file + metadata
-        val timestamp = System.currentTimeMillis()
-        val outputOptions = StorageUtils.getPhotoMediaStoreOutputOptions(
-            applicationContext.contentResolver,
-            ImageCapture.Metadata().apply {
-                if (!inSingleCaptureMode.value) {
-                    location = this@CameraViewModel.location.value
-                }
-            },
-            mimeType,
-            timestamp,
-            photoOutputStream,
-        )
+        }
+        fun finishHardware() {
+            if (terminal) return
+            terminal = true
+            hardwarePhotos--
+            if (hardwarePhotos == 0 && cameraState.value == CameraState.TAKING_PHOTO) {
+                cameraState.value = CameraState.IDLE
+            }
+            releaseIfDone()
+        }
+        pendingPhotos.value++
+        hardwarePhotos++
+        cameraState.value = CameraState.TAKING_PHOTO
 
         // Set up image capture listener, which is triggered after photo has
         // been taken
@@ -1009,41 +1038,35 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
             }
 
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                Log.d(
-                    LOG_TAG,
-                    "Photo capture succeeded: ${output.savedUri} format = ${output.imageFormat}"
-                )
-
-                if (!inSingleCaptureMode.value) {
-                    output.savedUri?.let {
-                        mediaRepository.broadcastNewPicture(it)
+                if (terminal || !seen.add(output.imageFormat)) return
+                val rawHalf = imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG &&
+                    output.imageFormat in RAW_FORMATS
+                if (!rawHalf && stage != null) {
+                    processingPending = true
+                    photoSaver.submit(stage, processing) { uri, fallback ->
+                        ContextCompat.getMainExecutor(applicationContext).execute {
+                            processingPending = false
+                            if (uri != null) {
+                                runCatching { mediaRepository.broadcastNewPicture(uri) }
+                                emitEvent(Event.PhotoCaptureStatus.ImageSaved(uri, null, processing, fallback))
+                            } else emitEvent(Event.PhotoCaptureStatus.SaveDeferred)
+                            releaseIfDone()
+                        }
                     }
+                } else {
+                    if (!single) output.savedUri?.let { runCatching { mediaRepository.broadcastNewPicture(it) } }
+                    if (!rawHalf) emitEvent(Event.PhotoCaptureStatus.ImageSaved(
+                        output.savedUri, photoOutputStream, processing
+                    ))
                 }
-
-                if (imageCount.decrementAndGet() == 0) {
-                    cameraState.value = CameraState.IDLE
-                }
-
-                // We only care about JPEG-like formats
-                if (imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-                    && output.imageFormat in RAW_FORMATS
-                ) {
-                    return
-                }
-
-                emitEvent(
-                    Event.PhotoCaptureStatus.ImageSaved(
-                        output,
-                        photoOutputStream,
-                        imageOutputFormat,
-                        processing,
-                    )
-                )
+                if (seen.size >= expected) finishHardware()
             }
 
             override fun onError(exc: ImageCaptureException) {
-                Log.e(LOG_TAG, "Photo capture failed", exc)
-                cameraState.value = CameraState.IDLE
+                if (terminal) return
+                Log.w(LOG_TAG, "Photo capture failed")
+                if (!processingPending) stage?.delete()
+                finishHardware()
                 emitEvent(Event.PhotoCaptureStatus.Error)
             }
         }
@@ -1079,14 +1102,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
                     onImageSavedCallback,
                 )
             }
-        } catch (e: IllegalStateException) {
-            Log.w(LOG_TAG, "Could not start photo capture", e)
-            cameraState.value = CameraState.IDLE
-            emitEvent(Event.PhotoCaptureStatus.Error)
-        } catch (e: SecurityException) {
-            Log.w(LOG_TAG, "Could not start photo capture", e)
-            cameraState.value = CameraState.IDLE
-            emitEvent(Event.PhotoCaptureStatus.Error)
+        } catch (e: Exception) {
+            if (!terminal) {
+                if (!processingPending) stage?.delete()
+                finishHardware()
+                emitEvent(Event.PhotoCaptureStatus.Error)
+            }
         }
     }
 

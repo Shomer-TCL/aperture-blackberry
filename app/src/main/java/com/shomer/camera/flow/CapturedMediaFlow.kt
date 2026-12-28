@@ -48,7 +48,7 @@ class CapturedMediaFlow(private val context: Context) {
                 context.packageName,
             ),
             ContentResolver.QUERY_ARG_SQL_SORT_ORDER to
-                    "${MediaStore.Files.FileColumns.DATE_ADDED} DESC",
+                    "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.Files.FileColumns._ID} DESC",
         )
     ) { it, indexCache ->
         var i = 0

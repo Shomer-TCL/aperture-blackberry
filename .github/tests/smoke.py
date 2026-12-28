@@ -84,20 +84,101 @@ PACKAGE = "com.shomer.camera"
 MAIN = "com.shomer.camera.CameraActivity"
 
 
-def images():
+def camera_image_rows():
     result = adb(
         "shell", "content", "query", "--uri", "content://media/external/images/media",
         "--projection", "_id:_size:owner_package_name:is_pending",
     )
     found = {}
     for line in result.splitlines():
-        if f"owner_package_name={PACKAGE}" not in line or "is_pending=0" not in line:
+        if f"owner_package_name={PACKAGE}" not in line:
             continue
         identifier = re.search(r"\b_id=(\d+)", line)
         size = re.search(r"\b_size=(\d+)", line)
-        if identifier and size and int(size.group(1)) > 0:
-            found[int(identifier.group(1))] = int(size.group(1))
+        pending = re.search(r"\bis_pending=(\d+)", line)
+        if identifier:
+            found[int(identifier.group(1))] = (
+                int(size.group(1)) if size else 0,
+                int(pending.group(1)) if pending else -1,
+            )
     return found
+
+
+def images():
+    return {identifier: size for identifier, (size, pending) in camera_image_rows().items()
+            if pending == 0 and size > 0}
+
+
+def center_text():
+    screen = nodes()
+    if not any(n.get("resource-id", "").endswith(":id/shomerModeQr") for n in screen):
+        return None
+    center = next((n for n in screen if n.get("resource-id", "").endswith(":id/shomerSoftCenter")), None)
+    return center.get("text", "") if center is not None else ""
+
+
+def decode_published(identifier):
+    path = f"/data/local/tmp/shomer-synthetic-photo-{identifier}.jpg"
+    uri = f"content://media/external/images/media/{identifier}"
+    try:
+        adb("shell", f"content read --uri {uri} > {path}")
+        result = adb("shell", "CLASSPATH=/data/local/tmp/shomerdump.jar "
+                     f"app_process /system/bin ShomerDump --decode {path}")
+        if not re.search(r"decoded [1-9]\d*x[1-9]\d*", result):
+            raise RuntimeError(f"Android failed to decode synthetic photo {identifier}")
+    finally:
+        adb("shell", "rm", "-f", path)
+
+
+def assert_burst():
+    # The initial smoke capture has exercised and warmed the real CameraX hardware path.
+    # All three releases are injected in a single adb shell command: deliberately no wait
+    # for UI, capture callback, filesystem publication, or per-press adb round trip.
+    eventually("ready capture after warmup", lambda: center_text() == "Capture")
+    time.sleep(1.5)
+    baseline_rows = camera_image_rows()
+    started = time.monotonic()
+    adb("shell", "input", "keyevent", *["KEYCODE_DPAD_CENTER"] * 3)
+    if time.monotonic() - started >= 5:
+        raise RuntimeError("Synthetic burst injection stalled; not a valid rapid-capture test")
+    eventually("responsive post-burst Camera screen",
+               lambda: center_text() in ("Capture", "Wait"), seconds=10)
+    published = eventually("three nonempty burst photos", lambda: (
+        new if len(new := set(images()) - set(baseline_rows)) >= 3 else None), seconds=60)
+    eventually("ready capture after burst", lambda: center_text() == "Capture", seconds=30)
+    time.sleep(2)
+    actual = set(camera_image_rows()) - set(baseline_rows)
+    if len(actual) != 3 or actual != published:
+        raise RuntimeError(f"Expected three exact burst rows, found {sorted(actual)}")
+    for identifier in sorted(actual):
+        decode_published(identifier)
+    if not active(MAIN):
+        raise RuntimeError("Camera did not remain responsive after burst")
+    print("Rapid burst passed: three exact published and Android-decodable photos.", flush=True)
+
+
+def assert_explicit_qr_navigation():
+    # The existing emulator camera provides a synthetic moving scene, not an injected QR.
+    # This covers actual mode navigation and shutter behavior, not positive barcode decode.
+    baseline = camera_image_rows()
+    key("KEYCODE_DPAD_LEFT")  # Photo -> QR
+    eventually("QR mode without a shutter/action", lambda: center_text() == "")
+    key("KEYCODE_DPAD_CENTER")  # no code in the emulated camera scene
+    time.sleep(1.5)
+    if not active(MAIN) or center_text() != "" or camera_image_rows() != baseline:
+        raise RuntimeError("QR mode without a code performed an unexpected capture/action")
+    key("KEYCODE_DPAD_RIGHT")  # QR -> Photo
+    eventually("Photo mode restored with Capture, not a QR action", lambda: center_text() == "Capture")
+    if camera_image_rows() != baseline:
+        raise RuntimeError("Mode transition unexpectedly saved a photo")
+    key("KEYCODE_DPAD_CENTER")
+    identifier = eventually("one photo after leaving QR mode", lambda: next(
+        iter(set(images()) - set(baseline)), None), seconds=40)
+    time.sleep(1.5)
+    if set(camera_image_rows()) - set(baseline) != {identifier}:
+        raise RuntimeError("Post-QR photo was duplicated or incomplete")
+    decode_published(identifier)
+    print("Explicit QR navigation passed; no-code OK did not capture, Photo resumed.", flush=True)
 
 
 def main():
@@ -132,6 +213,8 @@ def main():
                 raise
             print(f"OK press {attempt} saved no photo yet; pressing again", flush=True)
     print("Camera smoke passed: D-pad shutter saved a nonempty photo to MediaStore.")
+    assert_burst()
+    assert_explicit_qr_navigation()
 
 
 if __name__ == "__main__":

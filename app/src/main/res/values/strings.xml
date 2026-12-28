@@ -374,4 +374,6 @@
     <string name="shomer_value_grid_golden">Golden ratio</string>
     <string name="shomer_menu_busy">Stop recording first</string>
     <string name="shomer_countdown_cancelled">Timer cancelled</string>
+    <string name="photo_saved_original">Photo saved without the selected effect</string>
+    <string name="photo_save_deferred">Photo captured. Free some storage if needed and reopen Camera to retry saving.</string>
 </resources>

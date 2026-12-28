@@ -13,6 +13,7 @@
 
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/appBarLayout"
+        android:background="@color/look_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:fitsSystemWindows="true"
@@ -44,6 +45,7 @@
 
     <FrameLayout
         android:id="@+id/settings"
+        android:background="@color/look_page"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginBottom="26dp"

@@ -199,6 +199,14 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
             isVerticalScrollBarEnabled = false
             // Shomer: a changed row is drawn again in place; the fade to a new row lost its focus
             itemAnimator = null
+            setBackgroundColor(context.getColor(R.color.look_page))
+            val gap = (3 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            addItemDecoration(object : RecyclerView.ItemDecoration() {
+                override fun getItemOffsets(outRect: android.graphics.Rect, view: View,
+                    parent: RecyclerView, state: RecyclerView.State) {
+                    outRect.set(gap * 2, gap, gap * 2, gap)
+                }
+            })
 
             // Shomer: every row shows a fill and a ring when the D-pad is on it
             addOnChildAttachStateChangeListener(object :
@@ -206,6 +214,12 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 override fun onChildViewAttachedToWindow(view: View) {
                     if (view.isFocusable) {
                         view.background = view.context.getDrawable(R.drawable.look_row)
+                        view.minimumHeight = (48 * resources.displayMetrics.density).toInt()
+                        view.findViewById<android.widget.TextView>(android.R.id.title)?.apply {
+                            textSize = 14f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        }
+                        view.findViewById<android.widget.TextView>(android.R.id.summary)?.textSize = 11f
                     }
                 }
 

@@ -8,7 +8,7 @@ package com.shomer.camera.models
 import android.graphics.ColorMatrix
 import android.util.Size
 import androidx.camera.core.AspectRatio
-import androidx.camera.core.ImageCapture
+import android.net.Uri
 import java.io.ByteArrayOutputStream
 
 /**
@@ -30,6 +30,7 @@ sealed interface Event {
         val aspectRatio: Int = AspectRatio.RATIO_4_3,
         val targetResolution: Size? = null,
         val filter: ColorMatrix? = null,
+        val secureVisit: Long = 0L,
     ) {
         val required: Boolean
             get() = square || cropThreeByTwo || aspectRatio == AspectRatio.RATIO_16_9 ||
@@ -40,12 +41,13 @@ sealed interface Event {
         data object CaptureStarted : PhotoCaptureStatus
 
         data class ImageSaved(
-            val output: ImageCapture.OutputFileResults,
+            val savedUri: Uri?,
             val photoOutputStream: ByteArrayOutputStream?,
-            val imageOutputFormat: Int,
             val processing: PhotoProcessing,
+            val originalFallback: Boolean = false,
         ) : PhotoCaptureStatus
 
+        data object SaveDeferred : PhotoCaptureStatus
         data object Error : PhotoCaptureStatus
     }
 }

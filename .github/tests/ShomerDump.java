@@ -10,6 +10,16 @@ import java.io.File;
  */
 public final class ShomerDump {
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && "--decode".equals(args[0])) {
+            // Synthetic fixture only: prove Android can decode the actual published bytes.
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(args[1]);
+            if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
+                throw new IllegalStateException("published image is not decodable");
+            }
+            System.out.println("decoded " + bitmap.getWidth() + "x" + bitmap.getHeight());
+            bitmap.recycle();
+            return;
+        }
         Class<?> wrapper = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
         Object shell = wrapper.getDeclaredConstructor().newInstance();
         wrapper.getMethod("connect").invoke(shell);

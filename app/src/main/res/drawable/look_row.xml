@@ -9,14 +9,19 @@
         <shape android:shape="rectangle">
             <solid android:color="@color/look_focus_fill" />
             <stroke android:width="2dp" android:color="@color/look_accent" />
-            <corners android:radius="4dp" />
+            <corners android:radius="8dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/look_focus_fill" />
-            <corners android:radius="4dp" />
+            <corners android:radius="8dp" />
         </shape>
     </item>
-    <item android:drawable="@android:color/transparent" />
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/look_card" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
 </selector>

@@ -547,9 +547,10 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
     private var currentLiveQrResult: QrResult? = null
 
     private fun actionableLiveQrResult() =
-        currentLiveQrResult?.takeIf { it === viewModel.liveQrResult.value }
+        currentLiveQrResult?.takeIf { viewModel.cameraMode.value == CameraMode.QR && it === viewModel.liveQrResult.value }
 
-    private fun updateLiveQrChip(qrResult: QrResult?) {
+    private fun updateLiveQrChip(result: QrResult?) {
+        val qrResult = result.takeIf { viewModel.cameraMode.value == CameraMode.QR }
         val chipView = liveQrChipContainer ?: run {
             Log.w(LOG_TAG, "updateLiveQrChip: liveQrChipContainer is null!")
             return
@@ -1044,16 +1045,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
             startTimerAndRun {
                 when (viewModel.cameraMode.value) {
-                    CameraMode.PHOTO, CameraMode.QR -> viewModel.takePhoto(
+                    CameraMode.PHOTO -> viewModel.takePhoto(
                         Event.PhotoProcessing(
                             square = isSquareMode,
                             cropThreeByTwo = is3_2Mode,
                             aspectRatio = currentSelectedRatio,
                             targetResolution = currentTargetResolution,
                             filter = currentBbFilter.colorMatrix?.let { ColorMatrix(it) },
+                            secureVisit = if (keyguardManager.isKeyguardLocked) securePhotoVisit else 0L,
                         )
                     )
                     CameraMode.VIDEO -> viewModel.captureVideo()
+                    CameraMode.QR -> Unit
                 }
             }
         }
@@ -1172,7 +1175,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         super.onDestroy()
     }
 
+    private var securePhotoVisit = System.nanoTime()
+
     override fun onPause() {
+        securePhotoVisit = System.nanoTime()
+        viewModel.qrImageAnalyzer.setDedicatedQrMode(false)
         // Do not deliver a previous foreground session's pending Gallery request after resume.
         galleryOpenJob?.cancel()
         shomerShutterPress = null
@@ -1196,6 +1203,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
     override fun onResume() {
         super.onResume()
+        viewModel.qrImageAnalyzer.setDedicatedQrMode(viewModel.cameraMode.value == CameraMode.QR)
         capturePreviewLayout.resumePreview()
         hideSystemBars()
     }
@@ -1241,24 +1249,28 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
 
                     is Event.PhotoCaptureStatus -> when (event) {
                         is Event.PhotoCaptureStatus.CaptureStarted -> {
-                            viewFinder.foreground = ColorDrawable(Color.BLACK)
+                            val flash = ColorDrawable(Color.BLACK)
+                            viewFinder.foreground = flash
                             ValueAnimator.ofInt(0, 255, 0).apply {
                                 addUpdateListener { anim ->
-                                    viewFinder.foreground.alpha = anim.animatedValue as Int
+                                    flash.alpha = anim.animatedValue as Int
                                 }
                             }.start()
                         }
 
                         is Event.PhotoCaptureStatus.ImageSaved -> {
-                            val savedUri = event.output.savedUri
-                            // The post-processor encodes plain JPEG; preserve RAW and Ultra HDR.
-                            val canProcessAsJpeg = event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_JPEG ||
-                                event.imageOutputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-                            if (savedUri != null && canProcessAsJpeg && event.processing.required) {
-                                processSavedPhoto(savedUri, event.processing)
-                            }
+                            val savedUri = event.savedUri
+                            if (event.originalFallback) Toast.makeText(
+                                this@CameraActivity, R.string.photo_saved_original, Toast.LENGTH_SHORT
+                            ).show()
                             if (!viewModel.inSingleCaptureMode.value) {
-                                onCapturedMedia(savedUri)
+                                if (event.processing.secureVisit != 0L &&
+                                    event.processing.secureVisit == securePhotoVisit &&
+                                    keyguardManager.isKeyguardLocked) {
+                                    onCapturedMedia(savedUri)
+                                } else if (!keyguardManager.isKeyguardLocked) {
+                                    onCapturedMedia(savedUri)
+                                }
                             } else {
                                 savedUri?.let {
                                     openCapturePreview(it, MediaType.PHOTO)
@@ -1270,6 +1282,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                                         )
                                     )
                                 }
+                            }
+                        }
+
+                        Event.PhotoCaptureStatus.SaveDeferred -> {
+                            if (!isFinishing && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                Toast.makeText(this@CameraActivity, R.string.photo_save_deferred,
+                                    Toast.LENGTH_LONG).show()
                             }
                         }
 
@@ -1719,6 +1738,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         launch {
             viewModel.isShutterButtonEnabled.collectLatest { isShutterButtonEnabled ->
                 shutterButton.isEnabled = isShutterButtonEnabled
+                updateShomerSoftKeys()
             }
         }
 
@@ -2084,123 +2104,6 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         }
     }
 
-    private fun processSavedPhoto(uri: Uri, processing: Event.PhotoProcessing) {
-        var stagedJpeg: java.io.File? = null
-        var ownedBitmap: Bitmap? = null
-        fun own(bitmap: Bitmap): Bitmap {
-            val previous = ownedBitmap
-            ownedBitmap = bitmap
-            if (previous !== bitmap) previous?.recycle()
-            return bitmap
-        }
-        try {
-            val transform = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                ExifUtils.getTransform(pfd.fileDescriptor)
-            } ?: com.shomer.camera.models.Transform.DEFAULT
-
-            val rawBitmap = contentResolver.openInputStream(uri)?.use { inputStream ->
-                BitmapFactory.decodeStream(inputStream)
-            } ?: return
-
-            // Ensure upright orientation from EXIF so faces and documents align correctly
-            own(rawBitmap)
-            var outputBitmap = own(rawBitmap.transform(transform))
-
-            // CameraX prefers 4:3 but may return a different native aspect ratio.
-            val cropRatio = when {
-                processing.square -> 1 to 1
-                processing.cropThreeByTwo -> 3 to 2
-                processing.aspectRatio == AspectRatio.RATIO_16_9 -> 16 to 9
-                else -> null
-            }
-            cropRatio?.let { (ratioLong, ratioShort) ->
-                val width = outputBitmap.width
-                val height = outputBitmap.height
-                val sourceLong = maxOf(width, height)
-                val sourceShort = minOf(width, height)
-                val targetLong = minOf(sourceLong.toLong(), sourceShort.toLong() * ratioLong / ratioShort)
-                    .toInt().coerceAtLeast(1)
-                val targetShort = minOf(sourceShort.toLong(), sourceLong.toLong() * ratioShort / ratioLong)
-                    .toInt().coerceAtLeast(1)
-                val targetW = if (width >= height) targetLong else targetShort
-                val targetH = if (width >= height) targetShort else targetLong
-                if (targetW != width || targetH != height) {
-                    val x = (width - targetW) / 2
-                    val y = (height - targetH) / 2
-                    outputBitmap = own(Bitmap.createBitmap(outputBitmap, x, y, targetW, targetH))
-                }
-            }
-
-            // 2. Scale to requested resolution if specified
-            val targetRes = processing.targetResolution
-            if (targetRes != null) {
-                val maxTarget = maxOf(targetRes.width, targetRes.height)
-                val maxCurr = maxOf(outputBitmap.width, outputBitmap.height)
-                if (maxCurr > maxTarget) {
-                    val scale = maxTarget.toFloat() / maxCurr.toFloat()
-                    val targetW = (outputBitmap.width * scale).toInt().coerceAtLeast(1)
-                    val targetH = (outputBitmap.height * scale).toInt().coerceAtLeast(1)
-                    val scaled = Bitmap.createScaledBitmap(outputBitmap, targetW, targetH, true)
-                    outputBitmap = own(scaled)
-                }
-            }
-
-            // 3. Apply color filter if not NONE
-            val filterMatrix = processing.filter
-            if (filterMatrix != null) {
-                val filtered = Bitmap.createBitmap(
-                    outputBitmap.width,
-                    outputBitmap.height,
-                    outputBitmap.config ?: Bitmap.Config.ARGB_8888
-                )
-                var drawn = false
-                try {
-                    val canvas = Canvas(filtered)
-                    val paint = Paint().apply {
-                        colorFilter = ColorMatrixColorFilter(filterMatrix)
-                    }
-                    canvas.drawBitmap(outputBitmap, 0f, 0f, paint)
-                    drawn = true
-                } finally {
-                    if (!drawn) filtered.recycle()
-                }
-                outputBitmap = own(filtered)
-            }
-
-            // Encode completely before opening the original URI in truncate mode.
-            val temp = java.io.File.createTempFile("processed-photo-", ".jpg", cacheDir)
-            stagedJpeg = temp
-            temp.outputStream().use { outputStream ->
-                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)) {
-                    throw IOException("Could not encode processed photo")
-                }
-            }
-            if (temp.length() == 0L) throw IOException("Processed photo is empty")
-            temp.inputStream().use { inputStream ->
-                val output = contentResolver.openOutputStream(uri, "wt")
-                    ?: throw IOException("No output stream for processed photo")
-                output.use { outputStream -> inputStream.copyTo(outputStream) }
-            }
-            try {
-                contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                    val exif = androidx.exifinterface.media.ExifInterface(pfd.fileDescriptor)
-                    exif.setAttribute(
-                        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
-                        androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL.toString()
-                    )
-                    exif.saveAttributes()
-                }
-            } catch (e: Exception) {
-                Log.w(LOG_TAG, "Failed to update EXIF orientation attribute", e)
-            }
-        } catch (e: Exception) {
-            Log.e(LOG_TAG, "Failed to post-process photo", e)
-        } finally {
-            ownedBitmap?.recycle()
-            stagedJpeg?.delete()
-        }
-    }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // Framing the picture again binds the camera again, and that ends a recording: a change
@@ -2440,14 +2343,13 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
                 viewModel.cameraController.imageCaptureResolutionSelector = builtResSelector
 
                 viewModel.qrImageAnalyzer.setDedicatedQrMode(false)
-                viewModel.cameraController.setImageAnalysisAnalyzer(
-                    viewModel.cameraExecutor, viewModel.qrImageAnalyzer
-                )
+                viewModel.cameraController.clearImageAnalysisAnalyzer()
 
-                CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+                CameraController.IMAGE_CAPTURE
             }
 
             is CameraConfiguration.Video -> {
+                viewModel.qrImageAnalyzer.setDedicatedQrMode(false)
                 viewModel.cameraController.clearImageAnalysisAnalyzer()
 
                 // Check whether or not the video quality is supported
@@ -2487,7 +2389,7 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             is CameraConfiguration.Qr -> {
-                viewModel.qrImageAnalyzer.setDedicatedQrMode(true)
+                viewModel.qrImageAnalyzer.setDedicatedQrMode(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                 viewModel.cameraController.setImageAnalysisAnalyzer(
                     viewModel.cameraExecutor, viewModel.qrImageAnalyzer
                 )
@@ -2559,6 +2461,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
             }
 
             galleryButtonUri = uri
+            // Flip's thumbnail is hidden; avoid needless JPEG/video decoding on every capture.
+            if (!galleryButtonCardView.isShown) return@runOnUiThread
 
             // When keyguard is unlocked, we want media from MediaStore, else we only trust the
             // ones coming from the capture
@@ -3098,8 +3002,8 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
         shomerSoftCenter.text = when (cameraMode) {
             CameraMode.PHOTO -> when (cameraState) {
                 CameraState.COUNTDOWN -> getString(R.string.shomer_soft_cancel)
-                CameraState.TAKING_PHOTO -> getString(R.string.shomer_soft_wait)
-                else -> getString(R.string.shomer_soft_capture)
+                else -> getString(if (viewModel.isShutterButtonEnabled.value)
+                    R.string.shomer_soft_capture else R.string.shomer_soft_wait)
             }
 
             CameraMode.VIDEO -> when (cameraState) {
