@@ -2,6 +2,7 @@
 """Run one private, synthetic smoke test on the disposable CI emulator."""
 
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -221,6 +222,9 @@ def assert_explicit_qr_navigation():
 
 
 def main():
+    group = sys.argv[1] if len(sys.argv) == 2 else "all"
+    if group not in ("all", "rapid-capture", "qr-transition") or len(sys.argv) > 2:
+        raise SystemExit("Use all, rapid-capture, or qr-transition")
     # Grant up front what the app asks for on first open; a test device has nobody to tap Allow.
     for permission in ("CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"):
         adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
@@ -252,8 +256,10 @@ def main():
                 raise
             print(f"OK press {attempt} saved no photo yet; pressing again", flush=True)
     print("Camera smoke passed: D-pad shutter saved a nonempty photo to MediaStore.")
-    assert_burst()
-    assert_explicit_qr_navigation()
+    if group in ("all", "rapid-capture"):
+        assert_burst()
+    if group in ("all", "qr-transition"):
+        assert_explicit_qr_navigation()
 
 
 if __name__ == "__main__":

@@ -18,7 +18,10 @@ def tap(text):  # opens the item with this text, moving down the list until it i
         sh('input keyevent KEYCODE_DPAD_DOWN'); time.sleep(.4)
     bad.append('nothing to tap: '+text)
 for c in P.get('setup',[]): print('$',c,sh(c)[:200])
+selected=os.environ.get('THEME_MODE','all')
+if selected not in ('all','light','dark'): raise SystemExit('Invalid THEME_MODE')
 for mode,yn in (('light','no'),('dark','yes')):
+    if selected not in ('all',mode): continue
     sh('cmd uimode night '+yn); time.sleep(2); sh('am force-stop '+pkg); sh('logcat -c')
     for s in P['screens']:
         if s.get('start'): print(sh(s['start'])[-160:]); time.sleep(2)
